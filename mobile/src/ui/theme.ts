@@ -1,7 +1,17 @@
-/** Glass over the mountain. The app is dark on every phone because the map is always behind it. */
-const colors = {
-  bg: '#0b1528', card: 'rgba(255,255,255,0.09)', fill: 'rgba(255,255,255,0.15)', line: 'rgba(255,255,255,0.15)', text: '#ffffff', dim: 'rgba(232,240,255,0.74)',
-  accent: '#ffffff', accentText: '#9bd0ff', onAccent: '#0b1528', red: '#ff9088', glass: 'rgba(16,28,54,0.62)', solid: 'rgba(20,33,62,0.94)',
-}
-export type Colors = typeof colors
-export const useColors = (): Colors => colors
+import { createContext, use } from 'react'
+import { lightAt, type Light } from '../lib/light'
+
+/** One tall face for figures and names, as on a piste sign, and one plain face for everything else. */
+export const FONT = { sign: 'SofiaSansExtraCondensed-ExtraBold', text: 'MonaSans-Medium', bold: 'MonaSans-Bold' }
+
+const alpha = (hex: string, a: number) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')},${a})`
+/** Pages are the snow under the mountain, so they take their colour from the same light. */
+export const colorsIn = (l: Pick<Light, 'page' | 'ink' | 'dark'>) => ({
+  bg: l.page, text: l.ink, dim: alpha(l.ink, 0.7), fill: alpha(l.ink, 0.08), line: alpha(l.ink, 0.16), dark: l.dark,
+  accent: '#f23a0f', onAccent: '#ffffff', accentText: l.dark ? '#9bd0ff' : '#0a4db8', red: l.dark ? '#ff9088' : '#b3122a',
+})
+export type Colors = ReturnType<typeof colorsIn>
+/** Midday in January, for pages without a mountain. */
+export const DAYLIGHT = lightAt(Date.UTC(2026, 0, 15, 11, 30), 46, 7.7)
+export const Lit = createContext<Colors>(colorsIn(DAYLIGHT))
+export const useColors = () => use(Lit)

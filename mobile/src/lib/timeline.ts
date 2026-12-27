@@ -1,4 +1,4 @@
-import type { DaySummary, Fix, Run, Stats } from '../../../shared/types.js'
+import type { DaySummary, Fix, Run, Stats } from '@shared/types'
 
 export interface Leg { id: string; kind: 'run' | 'lift' | 'break'; run: Run | null; startedAt: number; endedAt: number; gain: number; points: Fix[] }
 

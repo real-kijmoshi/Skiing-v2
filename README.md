@@ -1,9 +1,11 @@
-# Skiing v2
+# Piste
 
 A ski day app for you and your friends: a native app for iPhone and Android, plus a web app that runs in any browser.
 The apps need the server below, which you host yourself.
 
-- **Live map**: see where everyone is, how far away and in which direction, with pistes from OpenSnowMap
+- **Your metres behind your mountain**: in the phone apps each day is the real terrain in 3D, lit by the sun as it stood on your last run, with the metres you skied behind the ridge
+- **Relive it**: slide along the day and the sun, your line and the metres follow
+- **Live map**: see where everyone is, how far away and in which direction, with the real pistes
 - **Run tracking**: runs, vertical, distance, average and top speed. Lift rides are left out
 - **Jumps**: airtime from the phone's motion sensor
 - **Voice in your headphones**: a summary after each run, friends' news, and where everyone is. It stays quiet while you ski
@@ -39,6 +41,7 @@ Copy `.env.example` to `.env`.
 | `ANTHROPIC_API_KEY` | Turns on the AI coaches. Without it they give built-in tips. Calls are billed to your key; each user can send 60 an hour |
 | `COACH_MODEL` | Use a different Claude model |
 | `OVERPASS_URL` | Server for piste and lift data. Default: OpenStreetMap's public Overpass API, free and without a key |
+| `TERRAIN_URL` | Server for elevation tiles. Default: the open Terrain Tiles on AWS, free and without a key |
 | `PORT` | Default 3000 |
 | `DB_PATH` | Default `data/skiing.db` |
 | `TRUST_PROXY` | Number of reverse proxies in front of the server |
@@ -46,6 +49,10 @@ Copy `.env.example` to `.env`.
 Pistes, lifts and resort names come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL).
 The server asks for an area of about 13 km around where people ski, rounded to a few kilometres, and keeps it for 30 days.
 It sends no names and no exact positions. OpenStreetMap doesn't know which lifts are open today.
+
+The shape of the mountains comes from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, with data from NASA, USGS,
+Copernicus and national surveys). The server asks for map tiles around a day's track, which are a few kilometres wide, and keeps them.
+If they can't be loaded, the app shows an ordinary map instead.
 
 The coach gets the skier's name, the day's name and stats, and the chat. It never gets positions.
 
@@ -61,8 +68,9 @@ The app is in `mobile/`: one Expo (React Native) codebase with native controls o
 
 | | iPhone | Android |
 | --- | --- | --- |
-| Map | Apple's 3D satellite map fills Logbook, Record and the ski day. Runs are coloured by speed, blue is slow and red is fast | OpenStreetMap, tilted but flat, with the same coloured runs |
-| Ski day | Map, replay and a timeline of runs and lifts with their real names. | Same |
+| Mountain | Real terrain drawn by the app. Your line is orange and gets wider with speed | Same |
+| Map, one tap away | Apple's 3D satellite map | OpenStreetMap, tilted but flat |
+| Ski day | Mountain, replay and the pistes and lifts you took, with their real names and numbers | Same |
 | Phone locked | Tracks in the background, with a Live Activity on the Lock Screen and in the Dynamic Island | Tracks in the background, with a notification |
 
 **On your own iPhone** you need a Mac with Xcode. Connect the phone and run:
@@ -104,10 +112,14 @@ their account and data in the app.
 | `server/app.ts` | HTTP API |
 | `server/live.ts` | WebSocket: live updates and walkie-talkie |
 | `server/resorts.ts` | Pistes and lifts from OpenStreetMap |
+| `server/terrain.ts` | Elevation around a track |
 | `server/coach.ts` | AI coach |
-| `shared/` | Types, coaches, lessons, audio codec, jump detection |
+| `shared/` | Types, coaches, lessons, audio codec, jump detection, position of the sun |
 | `web/src/` | Web app |
 | `mobile/src/app/` | iPhone and Android screens |
+| `mobile/src/ui/Mountain.tsx` | The 3D mountain; `lib/relief.ts` draws it and `lib/camera.ts` finds where to stand |
 | `mobile/src/lib/` | Background tracking, live session, voice and radio |
+
+Typefaces: [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) and [Mona Sans](https://github.com/github/mona-sans), both under the SIL Open Font License 1.1.
 
 Version 2 uses a new database file and API. Data from version 1 isn't imported: its accounts had no passwords.

@@ -70,6 +70,7 @@ export function openDb(path: string): DB {
       data TEXT NOT NULL,
       fetched_at INTEGER NOT NULL
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS tiles (key TEXT PRIMARY KEY, png BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS jumps (
       day_id INTEGER NOT NULL,
       user_id INTEGER NOT NULL,

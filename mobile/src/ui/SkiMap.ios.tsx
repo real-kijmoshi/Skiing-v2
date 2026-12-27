@@ -4,9 +4,8 @@ import MapView, { Marker, Polyline, UrlTile } from 'react-native-maps'
 import type { Fix, Resort } from '@shared/types'
 import { frame } from '../lib/camera'
 import { initials } from '../lib/format'
-import { bySpeed } from '../lib/speed'
 import { Avatar, Cursor, T } from './parts'
-import { framing, LEG_COLORS, PISTE_COLORS, PISTES, type MapHandle, type MapProps } from './map-types'
+import { framing, PISTE_COLORS, PISTES, SIGNAL, type MapHandle, type MapProps } from './map-types'
 
 const at = (line: [number, number][]) => line.map(([latitude, longitude]) => ({ latitude, longitude }))
 const coords = (points: Fix[]) => points.map((f) => ({ latitude: f.lat, longitude: f.lon }))
@@ -23,7 +22,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   const ready = useRef(false)
   const placed = useRef<string | number | null>(null)
   const { width, height } = useWindowDimensions()
-  const lines = useMemo(() => legs.filter((l) => l.points.length > 1).map((l) => ({ id: l.id, run: l.kind === 'run', at: coords(l.points), pieces: l.kind === 'run' ? bySpeed(l.points).map((s) => ({ color: s.color, at: coords(s.points) })) : [] })), [legs])
+  const lines = useMemo(() => legs.filter((l) => l.points.length > 1).map((l) => ({ id: l.id, run: l.kind === 'run', at: coords(l.points) })), [legs])
 
   function show(animated: boolean) {
     const places = framing(members, legs, focus)
@@ -43,7 +42,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
 
   return <>
     <MapView ref={map} style={StyleSheet.absoluteFill} mapType={satellite ? 'hybridFlyover' : 'standard'} showsCompass={false} pitchEnabled
-      userInterfaceStyle="dark" legalLabelInsets={{ top: 0, right: 0, bottom: inset.bottom + 4, left: 16 }} onMapReady={() => { ready.current = true; first() }}
+      userInterfaceStyle="light" legalLabelInsets={{ top: 0, right: 0, bottom: inset.bottom + 4, left: 16 }} onMapReady={() => { ready.current = true; first() }}
       initialRegion={{ latitude: 46.5, longitude: 9.5, latitudeDelta: 6, longitudeDelta: 6 }}>
       {resort ? <Pistes resort={resort} /> : <UrlTile urlTemplate={PISTES} maximumZ={18} zIndex={1} />}
       {lines.map((l) => {
@@ -51,8 +50,8 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
         return <Fragment key={l.id}>
           {l.run ? <>
             {!faint && <Polyline coordinates={l.at} strokeColor="#ffffff" strokeWidth={focus ? 10 : 7} zIndex={3} lineJoin="round" />}
-            {l.pieces.map((s, i) => <Polyline key={i} coordinates={s.at} strokeColor={s.color + (faint ? '50' : 'ff')} strokeWidth={focus && !faint ? 7 : 4.5} zIndex={4} lineJoin="round" />)}
-          </> : <Polyline coordinates={l.at} strokeColor={LEG_COLORS.lift + (faint ? '40' : 'c0')} strokeWidth={2} lineDashPattern={[6, 5]} zIndex={2} />}
+            <Polyline coordinates={l.at} strokeColor={SIGNAL + (faint ? '50' : 'ff')} strokeWidth={focus && !faint ? 7 : 4.5} zIndex={4} lineJoin="round" />
+          </> : <Polyline coordinates={l.at} strokeColor={faint ? '#ffffff40' : '#ffffffc0'} strokeWidth={2} lineDashPattern={[6, 5]} zIndex={2} />}
         </Fragment>
       })}
       {cursor && <Marker coordinate={{ latitude: cursor.lat, longitude: cursor.lon }} anchor={{ x: 0.5, y: 0.5 }} zIndex={20}><Cursor /></Marker>}

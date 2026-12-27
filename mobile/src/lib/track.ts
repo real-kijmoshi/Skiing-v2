@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { liftsOf, pistesOf } from '@shared/match'
 import type { DaySummary, Difficulty, Fix, Resort, Run } from '@shared/types'
+import { unpack, type Terrain } from '@shared/terrain'
 import { account } from './account'
-import { get } from './api'
+import { get, getBytes } from './api'
 import { timeline, type Leg } from './timeline'
 
 const finished = new Map<string, Leg[]>()
@@ -42,7 +43,33 @@ export function useResort(dayId: number, ready: boolean) {
   return areas.get(key) ?? (resort?.key === key ? resort.data : null)
 }
 
-export interface Place { name: string; difficulty: Difficulty | null; all: string[] }
+const mountains = new Map<string, Terrain>()
+/** The shape of the mountain around your track: undefined while it loads, null if there is none. */
+export function useTerrain(dayId: number, ready: boolean): Terrain | null | undefined {
+  const key = `${account.login?.server}:${dayId}`
+  const [state, setState] = useState<{ key: string; data: Terrain | null } | null>(null)
+  useEffect(() => {
+    if (!dayId || !ready || mountains.has(key)) return
+    let stale = false
+    getBytes(`/days/${dayId}/terrain`).then((bytes) => {
+      const data = bytes && unpack(bytes)
+      if (data) {
+        mountains.set(key, data)
+        if (mountains.size > 8) mountains.delete(mountains.keys().next().value!)
+      }
+      if (!stale) setState({ key, data })
+    }, () => { if (!stale) setState({ key, data: null }) })
+    return () => { stale = true }
+  }, [key, ready])
+  return mountains.get(key) ?? (state?.key === key ? state.data : undefined)
+}
+
+export interface Place { /** The number on the sign, if it has one. */ sign: string | null; name: string; difficulty: Difficulty | null; all: string[] }
+/** "30 Riffel" is number 30, called Riffel. */
+function onSign(name: string) {
+  const m = /^(\d+[a-z]?)(?:\s+(.+))?$/i.exec(name)
+  return { sign: m?.[1] ?? null, name: m?.[2] ?? name }
+}
 /** Which piste each run and which lift each ride was. */
 export function places(legs: Leg[], resort: Resort | null) {
   const found = new Map<string, Place>()
@@ -50,10 +77,10 @@ export function places(legs: Leg[], resort: Resort | null) {
   for (const l of legs) {
     if (l.kind === 'lift') {
       const named = liftsOf(l.points, resort.lifts).flatMap((x) => x.name ?? [])
-      if (named.length) found.set(l.id, { name: named.join(', '), difficulty: null, all: named })
+      if (named.length) found.set(l.id, { sign: null, name: named.join(', '), difficulty: null, all: named })
     } else if (l.kind === 'run') {
       const named = pistesOf(l.points, resort.pistes).filter((p) => p.name)
-      if (named[0]) found.set(l.id, { name: named.slice(0, 2).map((p) => p.name).join(', '), difficulty: named[0].difficulty, all: named.map((p) => p.name!) })
+      if (named[0]) found.set(l.id, { ...onSign(named[0].name!), difficulty: named[0].difficulty, all: named.map((p) => p.name!) })
     }
   }
   return found

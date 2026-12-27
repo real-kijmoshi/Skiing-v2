@@ -80,7 +80,7 @@ class Radio extends Observable<RadioState> {
     voice.setRadio(true)
     try {
       if (await AudioManager.requestRecordingPermissions() !== 'Granted') {
-        throw new Error('The microphone is off for Skiing. Turn it on in Settings to talk.')
+        throw new Error('The microphone is off for Piste. Turn it on in Settings to talk.')
       }
       // The permission prompt can outlast the press.
       if (!held()) return

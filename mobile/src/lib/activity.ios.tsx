@@ -8,7 +8,7 @@ export type { ActivityProps }
 /** Lock Screen and Dynamic Island. Runs in the widget process, so it can only use what's inside it. */
 const factory = createLiveActivity<ActivityProps>('SkiActivity', (p) => {
   'widget'
-  const orange = '#ff5a1f'
+  const orange = '#f23a0f'
   const big = [font({ size: 34, weight: 'semibold', design: 'rounded' }), monospacedDigit()]
   const mid = [font({ size: 20, weight: 'semibold', design: 'rounded' }), monospacedDigit()]
   const small = [font({ size: 13 }), foregroundStyle({ type: 'hierarchical', style: 'secondary' })]

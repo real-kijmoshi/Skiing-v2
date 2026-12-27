@@ -42,7 +42,7 @@ class Recorder extends Observable<State> {
   async start(dayId: number, name: string): Promise<boolean> {
     const { granted } = await Location.requestForegroundPermissionsAsync()
     if (!granted) {
-      this.set({ error: 'Location is off for Skiing. Turn it on in Settings to track your runs.' })
+      this.set({ error: 'Location is off for Piste. Turn it on in Settings to track your runs.' })
       return false
     }
     try {
@@ -53,7 +53,7 @@ class Recorder extends Observable<State> {
         distanceInterval: Platform.OS === 'ios' ? 5 : 0,
         pausesUpdatesAutomatically: false,
         showsBackgroundLocationIndicator: true,
-        foregroundService: { notificationTitle: 'Tracking your ski day', notificationBody: name, notificationColor: '#ff5a1f', killServiceOnDestroy: true },
+        foregroundService: { notificationTitle: 'Tracking your ski day', notificationBody: name, notificationColor: '#f23a0f', killServiceOnDestroy: true },
       })
     } catch {
       this.set({ error: 'Could not start GPS. Check that Location Services are on.' })

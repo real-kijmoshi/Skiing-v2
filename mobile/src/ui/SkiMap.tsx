@@ -3,9 +3,8 @@ import { Pressable, StyleSheet, useWindowDimensions } from 'react-native'
 import { Camera, GeoJSONSource, Layer, Map, Marker, RasterSource, type CameraRef } from '@maplibre/maplibre-react-native'
 import { frame } from '../lib/camera'
 import { initials } from '../lib/format'
-import { bySpeed } from '../lib/speed'
 import { Avatar, Cursor } from './parts'
-import { framing, PISTE_COLORS, PISTES, type MapHandle, type MapProps } from './map-types'
+import { framing, PISTE_COLORS, PISTES, SIGNAL, type MapHandle, type MapProps } from './map-types'
 
 /** OpenStreetMap with OpenSnowMap's pistes and lifts, for Android. Needs no Google key. */
 const STYLE = {
@@ -23,7 +22,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   const { width, height } = useWindowDimensions()
   const lines = useMemo(() => ({
     type: 'FeatureCollection' as const,
-    features: legs.filter((l) => l.points.length > 1).flatMap((l) => (l.kind === 'run' ? bySpeed(l.points) : [{ color: '#5b6579', points: l.points }]).map((s) => ({
+    features: legs.filter((l) => l.points.length > 1).flatMap((l) => [{ color: l.kind === 'run' ? SIGNAL : '#5b6579', points: l.points }].map((s) => ({
       type: 'Feature' as const, properties: { run: l.kind === 'run', color: s.color, opacity: focus !== null && focus !== l.id ? 0.25 : 1 },
       geometry: { type: 'LineString' as const, coordinates: s.points.map((f) => [f.lon, f.lat]) },
     }))),

@@ -11,6 +11,8 @@ import { Coach } from './coach.js'
 import type { DB } from './db.js'
 import { Live } from './live.js'
 import { Resorts } from './resorts.js'
+import { Terrains } from './terrain.js'
+import { pack } from '../shared/terrain.js'
 import { Store } from './store.js'
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message) } }
@@ -46,7 +48,7 @@ const param = (v: unknown) => {
   return n
 }
 
-export interface Options { webDir?: string; coach?: Coach; resorts?: Resorts; trustProxy?: number; loginLimit?: number }
+export interface Options { webDir?: string; coach?: Coach; resorts?: Resorts; terrains?: Terrains; trustProxy?: number; loginLimit?: number }
 
 export function createApp(db: DB, opts: Options = {}) {
   const app = express()
@@ -55,6 +57,7 @@ export function createApp(db: DB, opts: Options = {}) {
   const store = new Store(db)
   const coach = opts.coach ?? new Coach()
   const resorts = opts.resorts ?? new Resorts(db)
+  const terrains = opts.terrains ?? new Terrains(db)
   const live = new Live(server, auth, store)
   app.set('trust proxy', opts.trustProxy ?? 0)
 
@@ -199,6 +202,15 @@ export function createApp(db: DB, opts: Options = {}) {
     if (!resort) throw new HttpError(503, 'Piste data is not available right now')
     if (resort.name) store.suggestLocation(day.id, resort.name)
     res.json(resort)
+  })
+  /** The mountain around the caller's own track, packed as in shared/terrain.ts. 204 until they have moved. */
+  app.get('/api/days/:id/terrain', async (req, res) => {
+    const day = dayOf(req, res)
+    const track = store.extent(day.id, me(res).id)
+    if (!track) return void res.status(204).end()
+    const terrain = await terrains.around(track)
+    if (!terrain) throw new HttpError(503, 'Elevation data is not available right now')
+    res.type('application/octet-stream').send(Buffer.from(pack(terrain).buffer))
   })
   const coachLimiter = rateLimit({
     windowMs: 60 * 60_000, limit: 60, standardHeaders: true, legacyHeaders: false,

@@ -1,31 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native'
+import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { COACHES, LESSONS } from '@shared/coaches'
-import type { Day, Difficulty, Fix, Member, Resort, Run } from '@shared/types'
+import type { Day, Difficulty, Fix, Resort, Run } from '@shared/types'
 import { account } from '../../lib/account'
 import { get, post } from '../../lib/api'
-import { clock, date, initials, km, kmh, metres, hours, runs } from '../../lib/format'
+import { clock, date, hours, initials, km, kmh, metres, runs } from '../../lib/format'
+import { lightAt } from '../../lib/light'
 import { radio } from '../../lib/radio'
 import { recorder } from '../../lib/recorder'
 import { activityOf, myPlace, session, whereabouts } from '../../lib/session'
 import { settings } from '../../lib/settings'
 import { confirmStop, startTracking } from '../../lib/start'
 import { timeline, type Leg } from '../../lib/timeline'
-import { places, useResort, type Place } from '../../lib/track'
+import { places, useResort, useTerrain, type Place } from '../../lib/track'
+import { Descent } from '../../ui/Descent'
 import { PISTE_COLORS, type MapHandle } from '../../ui/map-types'
-import { Avatar, Button, Floating, FloatingButton, Group, Icon, Message, Row, Segments, Stats, T, tap, useC } from '../../ui/parts'
-import { Profile } from '../../ui/Profile'
-import { Sheet, type Detent } from '../../ui/Sheet'
-import { Timeline } from '../../ui/Timeline'
+import { Mountain } from '../../ui/Mountain'
+import { Avatar, Button, Floating, FloatingButton, Group, Icon, Message, Row, Stats, T, tap, Words } from '../../ui/parts'
+import { Sign } from '../../ui/Sign'
 import { SkiMap } from '../../ui/SkiMap'
 import { TalkButton } from '../../ui/TalkButton'
-import { useColors } from '../../ui/theme'
+import { colorsIn, Lit } from '../../ui/theme'
+import { Timeline } from '../../ui/Timeline'
 
-type Tab = 'timeline' | 'friends' | 'coach'
+type Tab = 'runs' | 'friends'
 
 /** Trail and runs of one person, refreshed at most every 10 s while they move. */
 function useDetail(day: Day | null, userId: number) {
@@ -45,53 +46,72 @@ function useDetail(day: Day | null, userId: number) {
   }, [dayId, userId, Math.floor(lastT / 10_000), day?.endedAt])
   return detail?.userId === userId ? detail : null
 }
-const NO_TRAIL: Fix[] = []
 const NO_LEGS: Leg[] = []
+
+/** Metres skied down before a moment, counting the run in progress. */
+function fallen(legs: Leg[], at: Fix) {
+  let sum = 0
+  for (const l of legs) {
+    if (!l.run || l.startedAt > at.t) continue
+    if (l.endedAt <= at.t) sum += l.run.vertical
+    else sum += Math.max(0, Math.min(l.run.vertical, (l.points.find((p) => p.alt !== null)?.alt ?? 0) - (at.alt ?? 0)))
+  }
+  return sum
+}
 
 export default function DayScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id)
   const { day, error, connected, news } = session.useValue()
   const rec = recorder.useValue()
   const talk = radio.useValue()
-  const { satellite } = settings.useValue()
-  const { height } = useWindowDimensions()
-  const c = useColors()
+  const { flat: plain } = settings.useValue()
+  const { width, height } = useWindowDimensions()
   const inset = useSafeAreaInsets()
   const me = account.login?.id ?? 0
   const map = useRef<MapHandle>(null)
-  const [detent, setDetent] = useState<Detent>(1)
-  const [headerHeight, setHeaderHeight] = useState(150)
-  const [tab, setTab] = useState<Tab>('timeline')
+  const page = useRef<ScrollViewInstance>(null)
+  const [tab, setTab] = useState<Tab>('runs')
   const [selected, setSelected] = useState(me)
   const [busy, setBusy] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const [cursor, setCursor] = useState<Fix | null>(null)
-  const [, tick] = useState(0)
+  const [broken, setBroken] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [now, tick] = useState(Date.now)
 
   useEffect(() => {
     session.open(id)
     // Friends and voice carry on in the background while you track.
     return () => { if (recorder.state.day?.dayId !== id) session.close() }
   }, [id])
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t) }, [])
+  useEffect(() => { const t = setInterval(() => tick(Date.now()), 30_000); return () => clearInterval(t) }, [])
   const select = useCallback((userId: number) => { tap(); setFocus(null); setSelected(userId) }, [])
   const person = day?.members.find((m) => m.id === selected) ?? day?.members.find((m) => m.id === me)
   const detail = useDetail(day, person?.id ?? me)
   const legs = useMemo(() => (detail ? timeline(detail.trail, detail.runs) : NO_LEGS), [detail])
-  const resort = useResort(id, (day?.mine.distance ?? 0) > 0)
+  const skied = (day?.mine.distance ?? 0) > 0
+  const resort = useResort(id, skied)
+  const terrain = useTerrain(id, skied)
   const names = useMemo(() => places(legs, resort), [legs, resort])
+  const tracking = rec.day?.dayId === id
+  const one = legs.find((l) => l.id === focus)
+  const last = legs.findLast((l) => l.kind === 'run')?.points.at(-1) ?? person?.last
+  // Five minutes of sun at a time is as fine as the eye can see.
+  const moment = Math.round((cursor?.t ?? one?.startedAt ?? (tracking ? now : last?.t) ?? now) / 300_000) * 300_000
+  const light = useMemo(() => lightAt(moment, last?.lat ?? 46, last?.lon ?? 7.7), [moment, last?.lat])
+  const c = useMemo(() => colorsIn(light), [light])
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
+  const show = (leg: string) => { setFocus(leg); page.current?.scrollTo({ y: 0, animated: true }) }
 
   if (!day || !person) {
     return (
-      <View style={[styles.loading, { backgroundColor: c.bg, paddingTop: inset.top }]}>
+      <Lit value={c}><View style={[styles.loading, { backgroundColor: c.bg, paddingTop: inset.top }]}>
         <Message>{error ?? 'Loading…'}</Message>
-        <Button kind="plain" title="Back to ski days" onPress={back} />
-      </View>
+        <Button kind="plain" title="Back to your days" onPress={back} />
+      </View></Lit>
     )
   }
 
-  const tracking = rec.day?.dayId === id
   async function toggleTracking() {
     if (tracking) return confirmStop()
     setBusy(true)
@@ -99,70 +119,80 @@ export default function DayScreen() {
     setBusy(false)
   }
   const invite = () => void Share.share({ message: `Ski with me in "${day.name}". Code: ${day.code}\n${account.login!.server}/#/join/${day.code}` }).catch(() => {})
-
   const speaking = day.members.filter((m) => talk.talkers.includes(m.id)).map((m) => m.username)
   const problem = rec.error ?? talk.error
   const notice = problem ?? (tracking && rec.offline ? 'No signal. Your track is saved and uploads later.' : null) ?? (!connected && !day.endedAt ? 'Reconnecting to your friends…' : null)
-
-  const header = (
-    <View style={[styles.header, detent === 0 && { paddingBottom: inset.bottom + 8 }]} onLayout={(e) => setHeaderHeight(Math.round(e.nativeEvent.layout.height) + 22)}>
-      <View>
-        <T kind="title" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">{day.name}</T>
-        <T kind="small" dim numberOfLines={1}>{[day.location, date(day.startedAt)].filter(Boolean).join(', ')}</T>
-      </View>
-      <View style={styles.figures}>
-        {tracking && <Figure value={kmh(rec.fix?.speed ?? 0)} unit="km/h now" />}
-        <Figure value={metres(day.mine.vertical)} unit="m down" />
-        <Figure value={day.mine.runs} unit={day.mine.runs === 1 ? 'run' : 'runs'} />
-        <Figure value={kmh(day.mine.maxSpeed)} unit="km/h top" />
-        {!tracking && <Figure value={km(day.mine.distance)} unit="km" />}
-      </View>
-      {!day.endedAt && (
-        <View style={styles.controls}>
-          <Button title={tracking ? 'Stop' : 'Start'} kind={tracking ? 'tinted' : 'filled'} busy={busy} icon={tracking ? { ios: 'stop.fill', android: 'stop' } : { ios: 'play.fill', android: 'play_arrow' }}
-            accessibilityLabel={tracking ? 'Stop tracking' : 'Start tracking'} style={styles.control} onPress={toggleTracking} />
-          <TalkButton disabled={!connected} />
-        </View>
-      )}
-      {notice && (
-        <Pressable disabled={!problem} accessibilityRole={problem ? 'button' : undefined} accessibilityHint={problem ? 'Opens Settings' : undefined} onPress={() => void Linking.openSettings()}>
-          <T kind="small" accessibilityLiveRegion="polite" color={problem ? c.red : c.dim}>{notice}</T>
-        </Pressable>
-      )}
-      <Segments<Tab> options={[['timeline', 'Timeline'], ['friends', 'Friends'], ['coach', 'Coach']]} value={tab} onChange={(t) => { setTab(t); if (detent === 0) setDetent(1) }} />
-    </View>
-  )
+  const s = person.stats
+  const down = cursor ? fallen(legs, cursor) : one?.run ? one.run.vertical : s.vertical
+  const place = one && names.get(one.id)
+  // Without elevation the ordinary map takes over.
+  const flat = plain || broken || terrain === null
+  const tall = Math.round(height * 0.64), clear = inset.top + 66
 
   return (
-    <View style={styles.fill}>
-      <StatusBar style="light" />
-      <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite={satellite} scene={person.id}
-        inset={{ top: inset.top + 56, bottom: detent === 0 ? headerHeight : height * 0.52 }} onSelect={select} />
-      <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 6 }]}>
-        <FloatingButton icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back to ski days" onPress={back} />
-        <View style={styles.topRight}>
-          {!day.endedAt && <FloatingButton icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} title={day.code} onPress={invite} />}
-          {process.env.EXPO_OS === 'ios' && <FloatingButton icon={{ ios: satellite ? 'map' : 'globe.europe.africa.fill', android: 'map' }} label={satellite ? 'Standard map' : 'Satellite map'} onPress={() => settings.change({ satellite: !satellite })} />}
-          <FloatingButton icon={{ ios: 'person.2.crop.square.stack', android: 'zoom_out_map' }} label="Show everyone on the map" onPress={() => map.current?.showEveryone()} />
+    <Lit value={c}><View style={[styles.fill, { backgroundColor: c.bg }]}>
+      <StatusBar style={scrolled && !light.dark ? 'dark' : 'light'} />
+      <ScrollView ref={page} scrollEventThrottle={32} onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > height * 0.5)} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: inset.bottom + (day.endedAt ? 40 : 120) }}>
+        {flat ? (
+          <View style={{ height: tall, overflow: 'hidden' }}>
+            <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite scene={person.id} inset={{ top: clear, bottom: 20 }} onSelect={select} />
+          </View>
+        ) : (
+          <Mountain width={width} height={tall} terrain={terrain} light={light} figure={metres(down)} label={`${metres(down)} metres down`} legs={legs} places={names} resort={resort} members={day.endedAt ? undefined : day.members} meId={me} talkers={talk.talkers}
+            focus={focus} cursor={cursor} scene={person.id} top={clear} bottom={56} onSelect={select} onFocus={show} onFail={() => setBroken(true)} />
+        )}
+        <View style={styles.page}>
+          {one?.run ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to the whole day" onPress={() => { tap(); setFocus(null) }} style={styles.title}>
+              <Sign size={60} label={place?.sign ?? (place ? place.name[0]! : String(one.run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} />
+              <View style={styles.grow}><T kind="title" numberOfLines={1}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small">{clock(one.startedAt)}, {flat ? `${metres(one.run.vertical)} metres down` : `${km(one.run.distance)} km`}, {kmh(one.run.maxSpeed)} km/h at the fastest</T></View>
+              <Icon name={{ ios: 'xmark', android: 'close' }} size={22} />
+            </Pressable>
+          ) : (
+            <View><T kind="title" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">{day.name}</T><T kind="small" numberOfLines={1}>{[person.id !== me && person.username, `${flat ? `${metres(s.vertical)} ` : ''}metres down in ${runs(s.runs)}`, `${kmh(s.maxSpeed)} km/h at the fastest`].filter(Boolean).join(', ')}</T></View>
+          )}
+          {notice && (
+            <Pressable disabled={!problem} accessibilityRole={problem ? 'button' : undefined} accessibilityHint={problem ? 'Opens Settings' : undefined} onPress={() => void Linking.openSettings()}>
+              <T kind="small" accessibilityLiveRegion="polite" color={problem ? c.red : c.dim}>{notice}</T>
+            </Pressable>
+          )}
+          {legs.length > 0 && <Descent legs={legs} places={names} onCursor={setCursor} />}
+          <Words<Tab> options={[['runs', 'Pistes'], ['friends', day.members.length > 1 ? `Friends ${day.members.length - 1}` : 'Friends']]} value={tab} onChange={setTab} />
+          {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={(m) => { select(m); page.current?.scrollTo({ y: 0, animated: true }) }} /> : <>
+            {legs.length ? <Timeline legs={legs} places={names} onFocus={show} /> : <Message>No runs yet. A run counts once you've dropped 30 m.</Message>}
+            {legs.length > 0 && <Stats items={[['Distance', km(s.distance), 'km'], ['Skiing', ...hours(s.skiTime)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined]]} />}
+            {resort && resort.pistes.length > 0 && <ResortCard resort={resort} names={names} />}
+            <Button kind="tinted" icon={{ ios: 'headphones', android: 'headphones' }} title="Ask your coach" onPress={() => router.push('/coach')} />
+          </>}
         </View>
+      </ScrollView>
+      <View pointerEvents="box-none" style={[styles.top, { paddingTop: inset.top + 4 }, scrolled && { backgroundColor: c.bg }]}>
+        <Round icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back to your days" solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={back} />
+        <View pointerEvents="none" style={styles.grow}>{scrolled ? <T kind="heading" numberOfLines={1}>{day.name}</T> : !flat && <><T kind="strong" color={light.onSky} numberOfLines={1}>{day.location ?? 'On the mountain'}</T><T kind="small" color={light.onSky}>{cursor ? clock(cursor.t) : `${date(day.startedAt)}${last ? `, ${clock(moment)}` : ''}`}</T></>}</View>
+        {!day.endedAt && <Round icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={invite} />}
+        {terrain !== null && !broken && <Round icon={{ ios: plain ? 'mountain.2.fill' : 'globe.europe.africa.fill', android: plain ? 'landscape' : 'map' }} label={plain ? 'Show the mountain' : 'Show the map'} solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={() => settings.change({ flat: !plain })} />}
       </View>
       {(speaking.length > 0 || news) && (
-        <Animated.View entering={FadeInUp.duration(200)} exiting={FadeOutUp.duration(150)} pointerEvents="none" style={[styles.news, { top: inset.top + 66 }]}>
+        <Animated.View entering={FadeInUp.duration(200)} exiting={FadeOutUp.duration(150)} pointerEvents="none" style={[styles.news, { top: inset.top + 58 }]}>
           <Floating style={styles.newsBox}>
             {speaking.length > 0 && <Icon name={{ ios: 'waveform', android: 'graphic_eq' }} size={18} />}
-            <T kind="small" accessibilityLiveRegion="polite" style={styles.newsText}>{speaking.length ? `${speaking.join(' and ')} talking` : news!}</T>
+            <T kind="strong" accessibilityLiveRegion="polite" style={styles.newsText}>{speaking.length ? `${speaking.join(' and ')} talking` : news!}</T>
           </Floating>
         </Animated.View>
       )}
-      <Sheet header={header} headerHeight={headerHeight} detent={detent} onDetent={setDetent} topInset={inset.top}>
-        {tab === 'coach' ? <Coach bottom={inset.bottom} /> : (
-          <ScrollView key={tab} contentContainerStyle={[styles.content, { paddingBottom: inset.bottom + 24 }]}>
-            {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={select} /> : <DayTimeline day={day} me={me} person={person} trail={detail?.trail} legs={legs} resort={resort} names={names} focus={focus} onFocus={setFocus} onCursor={setCursor} onSelect={select} />}
-          </ScrollView>
-        )}
-      </Sheet>
-    </View>
+      {!day.endedAt && (
+        <View style={[styles.controls, { backgroundColor: c.bg, paddingBottom: inset.bottom + 8 }]}>
+          <TalkButton disabled={!connected} />
+          <Button title={tracking ? 'Stop' : 'Start'} kind={tracking ? 'tinted' : 'filled'} busy={busy} accessibilityLabel={tracking ? 'Stop tracking' : 'Start tracking'} style={styles.control} onPress={toggleTracking} />
+        </View>
+      )}
+    </View></Lit>
   )
+}
+/** A button on the sky. Over a map it needs something to stand on. */
+function Round({ solid, color, ...b }: { solid: boolean; color: string } & Parameters<typeof FloatingButton>[0]) {
+  if (solid) return <FloatingButton {...b} />
+  return <Pressable accessibilityRole="button" accessibilityLabel={b.label} onPress={() => { tap(); b.onPress() }} style={styles.round}><Icon name={b.icon} size={22} color={color} /></Pressable>
 }
 
 function Friends({ day, me, selected, talkers, onSelect }: { day: Day; me: number; selected: number; talkers: number[]; onSelect: (id: number) => void }) {
@@ -182,36 +212,8 @@ function Friends({ day, me, selected, talkers, onSelect }: { day: Day; me: numbe
           left={<Avatar text={initials(m.username)} me={m.id === me} talking={talkers.includes(m.id)} />} />
       ))}
     </Group>
-    {!alone && !day.endedAt && <Button kind="tinted" icon={{ ios: 'headphones', android: 'headphones' }} title="Tell me where everyone is" onPress={() => session.whereIsEveryone()} />}
+    {!alone && !day.endedAt && <Button kind="tinted" icon={{ ios: 'location.fill', android: 'near_me' }} title="Tell me where everyone is" onPress={() => session.whereIsEveryone()} />}
     {day.creatorId === me && !day.endedAt && <Button kind="danger" title="End this ski day" onPress={end} />}
-  </>
-}
-
-const Figure = ({ value, unit }: { value: string | number; unit: string }) => <View accessible><T kind="number" maxFontSizeMultiplier={1.3}>{value}</T><T kind="note" dim>{unit}</T></View>
-
-function DayTimeline({ day, me, person, trail, legs, resort, names, focus, onFocus, onCursor, onSelect }: {
-  day: Day; me: number; person: Member; trail: Fix[] | undefined; legs: Leg[]; resort: Resort | null; names: Map<string, Place>; focus: string | null; onFocus: (id: string | null) => void; onCursor: (at: Fix | null) => void; onSelect: (id: number) => void
-}) {
-  const c = useC()
-  const s = person.stats
-  const lifts = legs.filter((l) => l.kind === 'lift')
-  const riding = lifts.reduce((a, l) => a + l.endedAt - l.startedAt, 0) / 1000
-  return <>
-    {day.members.length > 1 && (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.chips}>
-        {[...day.members].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((m) => (
-          <Pressable key={m.id} accessibilityRole="button" accessibilityState={{ selected: m.id === person.id }} onPress={() => onSelect(m.id)}
-            style={[styles.chip, { backgroundColor: m.id === person.id ? c.text : c.fill }]}><T kind="small" color={m.id === person.id ? c.bg : c.text}>{m.id === me ? 'You' : m.username}</T></Pressable>
-        ))}
-      </ScrollView>
-    )}
-    <Profile trail={trail ?? NO_TRAIL} name="Altitude" onCursor={onCursor} />
-    {legs.length ? <Timeline legs={legs} places={names} focus={focus} onFocus={onFocus} /> : <Message>No runs yet. A run counts once you've dropped 30 m.</Message>}
-    <Stats plain items={[
-      ['Vertical', metres(s.vertical), 'm'], ['Distance', km(s.distance), 'km'], ['Top speed', String(kmh(s.maxSpeed)), 'km/h'],
-      ['Skiing', ...hours(s.skiTime)], ['On lifts', ...hours(riding)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined],
-    ]} />
-    {resort && resort.pistes.length > 0 && <ResortCard resort={resort} names={names} />}
   </>
 }
 
@@ -232,7 +234,7 @@ function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Plac
       <View style={styles.signs}>
         {signs.map((s) => (
           <View key={s.d} accessible accessibilityLabel={`${s.label}: ${s.done} of ${s.all} skied`} style={styles.sign}>
-            <View style={[styles.disc, { backgroundColor: PISTE_COLORS[s.d], borderColor: '#ffffff' }]} /><T kind="small" style={styles.tabular}>{s.done}/{s.all}</T>
+            <Sign size={46} label={String(s.done)} color={PISTE_COLORS[s.d]} /><T kind="note" dim>of {s.all}</T>
           </View>
         ))}
       </View>
@@ -241,49 +243,10 @@ function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Plac
   )
 }
 
-function Coach({ bottom }: { bottom: number }) {
-  const c = useC()
-  const { turns, thinking, coachError } = session.useValue()
-  const { coach } = settings.useValue()
-  const [text, setText] = useState('')
-  function ask() {
-    if (!text.trim() || thinking) return
-    tap()
-    void session.ask(text.trim())
-    setText('')
-  }
-  return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
-      <Group><Row title={COACHES[coach].name} detail={COACHES[coach].focus} value="Change" onPress={() => router.push('/voice')} left={<Avatar text={COACHES[coach].name[0]!} />} /></Group>
-      {turns.length > 0 && <View style={styles.chat} accessibilityLiveRegion="polite">
-        {turns.map((t, i) => (
-          <View key={i} style={[styles.bubble, t.role === 'user' ? [styles.mine, { backgroundColor: c.accent }] : { backgroundColor: c.fill }]}><T color={t.role === 'user' ? c.onAccent : undefined}>{t.content}</T></View>
-        ))}
-      </View>}
-      {thinking && <T dim>Thinking…</T>}
-      {coachError && <T color={c.red} accessibilityRole="alert">{coachError}</T>}
-      <View style={[styles.ask, { backgroundColor: c.card }]}>
-        <TextInput testID="Question for your coach" accessibilityLabel="Question for your coach" placeholder="What should I work on?" placeholderTextColor={c.dim} selectionColor={c.accent} value={text} onChangeText={setText}
-          maxLength={500} multiline submitBehavior="blurAndSubmit" returnKeyType="send" onSubmitEditing={ask} style={[styles.askInput, { color: c.text }]} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Ask" disabled={!text.trim() || thinking} onPress={ask} style={[styles.send, { backgroundColor: c.accent, opacity: !text.trim() || thinking ? 0.35 : 1 }]}>
-          <Icon name={{ ios: 'arrow.up', android: 'arrow_upward' }} size={18} color={c.onAccent} />
-        </Pressable>
-      </View>
-      <Group title="Lessons" note="Read aloud one step at a time. Do them where you can stop safely.">
-        {LESSONS.map((l) => <Row key={l.id} title={l.title} detail={`${l.level}, with ${COACHES[l.coach].name}`} chevron onPress={() => router.push(`/lesson/${l.id}`)} />)}
-      </Group>
-    </ScrollView>
-  )
-}
-
 const styles = StyleSheet.create({
-  resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 18, paddingVertical: 4 }, sign: { flexDirection: 'row', alignItems: 'center', gap: 6 }, disc: { width: 16, height: 16, borderRadius: 8, borderWidth: 2 }, tabular: { fontVariant: ['tabular-nums'] },
-  fill: { flex: 1, backgroundColor: '#0b1528' }, loading: { flex: 1, justifyContent: 'center' },
-  top: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }, topRight: { flexDirection: 'row', gap: 8 },
-  news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 }, newsText: { fontWeight: '600', flexShrink: 1 },
-  header: { paddingHorizontal: 20, paddingBottom: 10, gap: 14 }, figures: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 }, grow: { flex: 1 },
-  controls: { flexDirection: 'row', gap: 10 }, control: { flex: 1 },
-  content: { padding: 20, paddingTop: 8, gap: 22 }, bleed: { marginHorizontal: -20 }, chips: { paddingHorizontal: 20, gap: 8 }, chip: { minHeight: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center' },
-  chat: { gap: 8 }, bubble: { borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10, maxWidth: '88%', alignSelf: 'flex-start' }, mine: { alignSelf: 'flex-end' },
-  ask: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderCurve: 'continuous', padding: 5 }, askInput: { flex: 1, fontSize: 17, lineHeight: 22, paddingHorizontal: 12, paddingVertical: 8, maxHeight: 110 }, send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  fill: { flex: 1 }, grow: { flex: 1 }, loading: { flex: 1, justifyContent: 'center' }, page: { paddingHorizontal: 24, gap: 24, marginTop: -28 }, title: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  top: { position: 'absolute', left: 0, right: 0, top: 0, paddingLeft: 10, paddingRight: 12, paddingBottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }, round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 13 }, newsText: { flexShrink: 1 },
+  controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 10 }, control: { flex: 1 },
+  resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 20, paddingVertical: 6 }, sign: { alignItems: 'center', gap: 4 },
 })

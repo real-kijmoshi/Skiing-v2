@@ -16,11 +16,11 @@ export default function AllDays() {
   return (
     <Screen refresh={reload}>
       {error && <Message retry={reload}>{error}</Message>}
-      {data?.length === 0 && <Message>No ski days yet. Go to Record and tap Start.</Message>}
+      {data?.length === 0 && <Message>No ski days yet. Press Start on the first screen.</Message>}
       {seasons(data ?? []).map(({ name, days, total }) => (
         <View key={name} style={styles.season}>
-          <T kind="heading" accessibilityRole="header" style={styles.heading}>{name}</T>
-          <Stats items={[['Days', String(days.length)], ['Vertical', metres(total.vertical), 'm'], ['Distance', km(total.distance), 'km'], ['Runs', String(total.runs)], ['Top speed', String(kmh(total.maxSpeed)), 'km/h']]} />
+          <T kind="title" accessibilityRole="header">{name}</T>
+          <Stats items={[['Days', String(days.length)], ['Metres down', metres(total.vertical)], ['Distance', km(total.distance), 'km'], ['Runs', String(total.runs)], ['Top speed', String(kmh(total.maxSpeed)), 'km/h']]} />
           <Group>{days.map((d) => <DayRow key={d.id} day={d} />)}</Group>
         </View>
       ))}
@@ -39,17 +39,17 @@ function DayRow({ day: d }: { day: DaySummary }) {
       <View style={styles.row}>
       <TrackMap legs={legs} size={68} />
       <View style={styles.main}>
-        <T kind="strong" numberOfLines={1}>{d.name}</T>
+        <T kind="heading" numberOfLines={1}>{d.name}</T>
         {d.location && <T kind="small" dim numberOfLines={1}>{d.location}</T>}
         <T kind="small" color={d.endedAt ? c.dim : c.accentText}>{status}</T>
       </View>
-      <View style={styles.right}><T style={styles.tabular}>{metres(d.mine.vertical)} m</T><T kind="small" dim style={styles.tabular}>{runs(d.mine.runs)}</T></View>
+      <View style={styles.right}><T kind="heading">{metres(d.mine.vertical)}</T><T kind="small" dim style={styles.tabular}>{runs(d.mine.runs)}</T></View>
       <Icon name={{ ios: 'chevron.right', android: 'chevron_right' }} size={13} color={c.dim} />
       </View>
     </Pressable>
   )
 }
 const styles = StyleSheet.create({
-  season: { gap: 12 }, heading: { paddingHorizontal: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }, main: { flex: 1 }, right: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
+  season: { gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }, main: { flex: 1 }, right: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
 })

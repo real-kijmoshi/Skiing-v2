@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Skiing",
+    "name": "Piste",
     "slug": "skiing",
     "scheme": "skiing",
     "version": "2.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "com.realkijmoshi.skiing",
@@ -54,7 +54,7 @@
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android.png",
-        "backgroundColor": "#0a5fd0"
+        "backgroundColor": "#f23a0f"
       },
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -64,6 +64,16 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/SofiaSansExtraCondensed-ExtraBold.ttf",
+            "./assets/fonts/MonaSans-Medium.ttf",
+            "./assets/fonts/MonaSans-Bold.ttf"
+          ]
+        }
+      ],
       "expo-sqlite",
       [
         "expo-secure-store",
@@ -77,7 +87,7 @@
         {
           "image": "./assets/splash.png",
           "imageWidth": 220,
-          "backgroundColor": "#0b1528"
+          "backgroundColor": "#f23a0f"
         }
       ],
       [

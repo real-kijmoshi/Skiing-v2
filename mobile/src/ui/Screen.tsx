@@ -1,17 +1,20 @@
 import { useState, type ReactNode } from 'react'
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native'
-import { useC } from './parts'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { T, useC } from './parts'
 
 /** A plain page or sheet. */
-export function Screen({ children, refresh }: { children: ReactNode; refresh?: () => Promise<void> }) {
+export function Screen({ children, refresh, title }: { children: ReactNode; refresh?: () => Promise<void>; title?: string }) {
+  const inset = useSafeAreaInsets()
   const c = useC()
   const [busy, setBusy] = useState(false)
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic"
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={[styles.content, title && { paddingTop: inset.top + 14, paddingBottom: inset.bottom + 120 }]} contentInsetAdjustmentBehavior={title ? 'never' : 'automatic'}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets
       refreshControl={refresh && <RefreshControl refreshing={busy} onRefresh={async () => { setBusy(true); await refresh(); setBusy(false) }} />}>
+      {title && <T kind="display" accessibilityRole="header">{title}</T>}
       {children}
     </ScrollView>
   )
 }
-const styles = StyleSheet.create({ content: { padding: 16, paddingBottom: 40, gap: 28, width: '100%', maxWidth: 640, alignSelf: 'center' } })
+const styles = StyleSheet.create({ content: { padding: 20, paddingBottom: 40, gap: 28, width: '100%', maxWidth: 640, alignSelf: 'center' } })

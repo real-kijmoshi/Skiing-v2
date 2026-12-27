@@ -21,9 +21,9 @@ export interface MapProps {
   inset: { top: number; bottom: number }
   onSelect: (id: number) => void
 }
-export const LEG_COLORS = { run: '#ff6a00', lift: '#d5deee', break: '#8e8e93' }
-export const PISTE_COLORS: Record<Difficulty, string> = { green: '#1f9d55', blue: '#1f6fe5', red: '#d5202f', black: '#15181f', freeride: '#e59a00', unknown: '#7a8699' }
-export const MATTERHORN = { lat: 45.982, lon: 7.668, heading: 205, pitch: 66, distance: 11_000 }
+/** The one loud colour: your line down the mountain, and the button that starts it. */
+export const SIGNAL = '#f23a0f'
+export const PISTE_COLORS: Record<Difficulty, string> = { green: '#14874a', blue: '#1267d8', red: '#e0132b', black: '#17181c', freeride: '#d98200', unknown: '#66728c' }
 export const PISTES = 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'
 
 /** What to fit on screen: one leg, or the whole track with everyone who was around. */

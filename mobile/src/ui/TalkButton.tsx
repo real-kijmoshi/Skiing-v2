@@ -19,4 +19,4 @@ export function TalkButton({ disabled }: { disabled: boolean }) {
     </Pressable>
   )
 }
-const styles = StyleSheet.create({ talk: { flex: 1, minHeight: 54, borderRadius: 27, borderCurve: 'continuous', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 } })
+const styles = StyleSheet.create({ talk: { flex: 1, minHeight: 56, borderRadius: 28, borderCurve: 'continuous', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 } })

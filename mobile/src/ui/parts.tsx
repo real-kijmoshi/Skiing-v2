@@ -1,22 +1,21 @@
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
-import { BlurView } from 'expo-blur'
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
-import { useColors, type Colors } from './theme'
+import { FONT, useColors, type Colors } from './theme'
+import { Sign } from './Sign'
 
 type SymbolName = SymbolViewProps['name']
 
 export const useC: () => Colors = useColors
 
 const figures: TextStyle = { fontVariant: ['tabular-nums'] }
+const text = { fontFamily: FONT.text }, bold = { fontFamily: FONT.bold }, sign = { fontFamily: FONT.sign, letterSpacing: -0.3 }
 const sizes = {
-  display: { fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 }, title: { fontSize: 27, lineHeight: 33, fontWeight: '700', letterSpacing: -0.6 }, heading: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
-  body: { fontSize: 17, lineHeight: 22 }, strong: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  small: { fontSize: 15, lineHeight: 20 }, note: { fontSize: 13, lineHeight: 18 },
-  number: { fontSize: 32, lineHeight: 37, fontWeight: '700', letterSpacing: -1.1, ...figures },
-  huge: { fontSize: 64, lineHeight: 70, fontWeight: '700', letterSpacing: -3, ...figures },
+  display: { fontSize: 68, lineHeight: 68, ...sign }, title: { fontSize: 42, lineHeight: 44, ...sign }, heading: { fontSize: 32, lineHeight: 36, ...sign },
+  body: { fontSize: 16, lineHeight: 22, ...text }, strong: { fontSize: 16, lineHeight: 22, ...bold },
+  small: { fontSize: 14, lineHeight: 19, ...text }, note: { fontSize: 13, lineHeight: 17, ...text },
+  number: { fontSize: 46, lineHeight: 48, ...sign }, huge: { fontSize: 130, lineHeight: 132, ...sign, letterSpacing: -2 },
 } satisfies Record<string, TextStyle>
 
 export function T({ kind = 'body', dim, color, style, children, ...rest }: {
@@ -45,24 +44,31 @@ export function Button({ title, icon, kind = 'filled', busy, disabled, style, on
       style={({ pressed }) => [styles.button, { backgroundColor: background, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }, style]}>
       {busy ? <ActivityIndicator color={ink} /> : <>
         {icon && <Icon name={icon} size={18} color={ink} />}
-        <T kind="strong" color={ink} style={styles.center}>{title}</T>
+        <T kind="strong" color={ink} style={[styles.center, kind === 'filled' && styles.loud]}>{title}</T>
       </>}
     </Pressable>
   )
 }
 
-/** The material behind panels: Liquid Glass on iOS 26, blur on older iPhones, a solid tone on Android. Fills its parent. */
-export function Glass() {
-  const c = useC()
-  if (Platform.OS === 'ios' && isLiquidGlassAvailable()) return <GlassView colorScheme="dark" tintColor={c.glass} style={StyleSheet.absoluteFill} />
-  if (Platform.OS === 'ios') return <BlurView tint="dark" intensity={60} style={[StyleSheet.absoluteFill, { backgroundColor: c.glass }]} />
-  return <View style={[StyleSheet.absoluteFill, { backgroundColor: c.solid }]} />
-}
-
-/** A rounded glass panel over the map. */
+/** Something that has to be read on top of a map. */
 export function Floating({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useC()
-  return <View style={[styles.floating, { borderColor: c.line }, style]}><Glass />{children}</View>
+  return <View style={[styles.floating, { backgroundColor: c.bg }, style]}>{children}</View>
+}
+
+/** Plain words to choose from. The chosen one is underlined in the signal colour. */
+export function Words<K extends string>({ options, value, onChange }: { options: [K, string][]; value: K; onChange: (k: K) => void }) {
+  const c = useC()
+  return (
+    <View accessibilityRole="tablist" style={styles.words}>
+      {options.map(([k, label]) => (
+        <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: k === value }} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} onPress={() => { if (k !== value) { tap(); onChange(k) } }}>
+          <T kind="heading" maxFontSizeMultiplier={1.2} color={k === value ? c.text : c.dim}>{label}</T>
+          <View style={[styles.underline, k === value && { backgroundColor: c.accent }]} />
+        </Pressable>
+      ))}
+    </View>
+  )
 }
 
 export function FloatingButton({ icon, label, title, onPress }: { icon: SymbolName; label: string; title?: string; onPress: () => void }) {
@@ -83,7 +89,7 @@ export function Group({ title, note, children }: { title?: string; note?: string
   return (
     <View style={styles.group}>
       {title && <T kind="heading" accessibilityRole="header" style={styles.groupTitle}>{title}</T>}
-      <View style={[styles.card, { backgroundColor: c.card }]}>
+      <View style={[styles.lines, { borderColor: c.line }]}>
         {rows.map((row, i) => (
           <View key={(row as { key?: string }).key ?? i}>
             {i > 0 && <View style={[styles.separator, { backgroundColor: c.line }]} />}
@@ -125,7 +131,7 @@ export function Toggle({ title, detail, value, onChange }: { title: string; deta
   return (
     <View style={styles.row}>
       <View style={styles.rowMain}><T>{title}</T><T kind="note" dim>{detail}</T></View>
-      <Switch accessibilityLabel={title} accessibilityHint={detail} value={value} onValueChange={onChange} trackColor={{ true: '#34c759' }} />
+      <Switch accessibilityLabel={title} accessibilityHint={detail} value={value} onValueChange={onChange} trackColor={{ true: c.accent }} />
     </View>
   )
 }
@@ -141,43 +147,22 @@ export function Field({ label, style, ...props }: { label: string } & TextInputP
   )
 }
 
-export function Segments<K extends string>({ options, value, onChange }: { options: [K, string][]; value: K; onChange: (k: K) => void }) {
-  const c = useC()
+export function Stats({ items }: { items: [label: string, value: string, unit?: string][] }) {
   return (
-    <View accessibilityRole="tablist" style={[styles.segments, { backgroundColor: c.fill }]}>
-      {options.map(([k, label]) => {
-        const on = k === value
-        return (
-          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 7, bottom: 7 }} onPress={() => { if (!on) { tap(); onChange(k) } }}
-            style={[styles.segment, on && [styles.segmentOn, { backgroundColor: 'rgba(255,255,255,0.24)' }]]}>
-            <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontWeight: on ? '600' : '400' }}>{label}</T>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
-
-export function Stats({ items, plain }: { items: [label: string, value: string, unit?: string][]; plain?: boolean }) {
-  const c = useC()
-  return (
-    <View style={[styles.stats, !plain && [styles.card, styles.padded, { backgroundColor: c.card }]]}>
+    <View style={styles.stats}>
       {items.map(([label, value, unit]) => (
         <View key={label} accessible style={styles.stat}>
-          <T kind="note" dim>{label}</T>
           <T kind="number" style={styles.stat3} numberOfLines={1} adjustsFontSizeToFit>{value}{unit && <T kind="note" dim style={styles.unit}>{` ${unit}`}</T>}</T>
+          <T kind="note" dim>{label}</T>
         </View>
       ))}
     </View>
   )
 }
 
+/** A person, as a sign. */
 export function Avatar({ text, me, selected, talking, size = 40 }: { text: string; me?: boolean; selected?: boolean; talking?: boolean; size?: number }) {
-  return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: me ? '#0a7aff' : '#3b4b6b', borderColor: talking ? '#34c759' : '#ffffff', borderWidth: talking ? 4 : selected ? 3 : 2 }]}>
-      <Text allowFontScaling={false} style={{ fontWeight: '600', fontSize: size * 0.36, color: '#ffffff' }}>{text}</Text>
-    </View>
-  )
+  return <Sign label={text} size={selected ? size + 4 : size} color={me ? '#f23a0f' : '#0d1b3a'} ring={talking ? '#4ade80' : '#ffffff'} />
 }
 
 /** The skier in a replay. */
@@ -188,21 +173,17 @@ export function Message({ children, retry }: { children: string; retry?: () => v
 }
 
 const styles = StyleSheet.create({
-  center: { textAlign: 'center' }, unit: { letterSpacing: 0 }, stat3: { fontSize: 25, lineHeight: 31, letterSpacing: -0.7 },
-  button: { minHeight: 54, borderRadius: 27, borderCurve: 'continuous', paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  floating: { borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  center: { textAlign: 'center' }, loud: { fontSize: 19, lineHeight: 24 }, unit: { letterSpacing: 0 }, stat3: { fontSize: 38, lineHeight: 40 },
+  button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  floating: { borderRadius: 24, overflow: 'hidden' },
   floatingButton: { minWidth: 48, minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  group: { gap: 8 }, groupTitle: { paddingHorizontal: 16 },
-  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
-  row: { minHeight: 54, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  group: { gap: 8 }, groupTitle: {},
+  lines: { borderTopWidth: 1.5, borderBottomWidth: 1.5 }, separator: { height: 1 },
+  row: { minHeight: 56, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowMain: { flex: 1, gap: 1 }, rowValue: { alignItems: 'flex-end', gap: 1, flexShrink: 0, maxWidth: '55%' },
-  field: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 }, input: { paddingVertical: 4, minHeight: 32 },
-  segments: { flexDirection: 'row', borderRadius: 19, borderCurve: 'continuous', padding: 3 },
-  segment: { flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 4 },
-  segmentOn: { boxShadow: '0 1px 3px rgba(0,0,0,0.16)' },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }, padded: { padding: 18 }, stat: { width: '33.33%', paddingRight: 8 },
-  cursor: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 7, borderColor: '#0a7aff', boxShadow: '0 1px 4px rgba(0,0,0,0.4)' },
-  avatar: { alignItems: 'center', justifyContent: 'center' },
+  field: { paddingTop: 10, paddingBottom: 8 }, input: { paddingVertical: 4, minHeight: 32 },
+  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 6 }, underline: { height: 4 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }, stat: { width: '33.33%', paddingRight: 8 },
+  cursor: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 7, borderColor: '#f23a0f' },
   message: { padding: 32, gap: 16, alignItems: 'center' },
 })

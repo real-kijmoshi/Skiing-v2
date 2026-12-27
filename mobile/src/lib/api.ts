@@ -22,9 +22,18 @@ async function call<T>(server: string, token: string | null, method: string, pat
     } catch { throw new ApiError(0, 'No connection. Try again when you have signal.') }
     const data = await res.json().catch(() => null) as (T & { error?: string }) | null
     if (!res.ok) throw new ApiError(res.status, data?.error ?? 'The server is having trouble. Try again soon.')
-    if (data === null) throw new ApiError(502, 'That address is not a Skiing server.')
+    if (data === null) throw new ApiError(502, 'That address is not a Piste server.')
     return data
   } finally { clearTimeout(timer) }
+}
+
+/** Elevation comes as raw bytes. Null until the track has begun. */
+export async function getBytes(path: string): Promise<ArrayBuffer | null> {
+  const login = account.login
+  if (!login) return null
+  const res = await fetch(`${login.server}/api${path}`, { credentials: 'omit', headers: { authorization: `Bearer ${login.token}` }, signal: AbortSignal.timeout(45_000) })
+  if (!res.ok) throw new ApiError(res.status, 'No elevation')
+  return res.status === 204 ? null : res.arrayBuffer()
 }
 
 async function authed<T>(method: string, path: string, body?: unknown): Promise<T> {

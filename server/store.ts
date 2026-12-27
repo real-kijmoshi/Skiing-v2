@@ -206,6 +206,13 @@ export class Store {
     return r.lat === null || r.lon === null ? null : { lat: r.lat, lon: r.lon }
   }
 
+  /** The corners of someone's track. */
+  extent(dayId: number, userId: number) {
+    const r = this.db.prepare('SELECT MAX(lat) AS north, MIN(lat) AS south, MIN(lon) AS west, MAX(lon) AS east FROM positions WHERE day_id = ? AND user_id = ?')
+      .get(dayId, userId) as { north: number | null; south: number; west: number; east: number }
+    return r.north === null ? null : { ...r, north: r.north }
+  }
+
   /** Fills in the place if nobody typed one. */
   suggestLocation(dayId: number, name: string) {
     this.db.prepare(`UPDATE days SET location = ? WHERE id = ? AND COALESCE(location, '') = ''`).run(name.slice(0, 60), dayId)

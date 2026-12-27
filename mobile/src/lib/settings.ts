@@ -9,9 +9,10 @@ export interface Settings {
   friends: boolean
   quietWhileSkiing: boolean
   jumps: boolean
-  satellite: boolean
+  /** The ordinary map instead of the mountain, on a ski day. */
+  flat: boolean
 }
-const defaults: Settings = { coach: 'greta', runs: true, coachTips: true, friends: true, quietWhileSkiing: true, jumps: true, satellite: true }
+const defaults: Settings = { coach: 'greta', runs: true, coachTips: true, friends: true, quietWhileSkiing: true, jumps: true, flat: false }
 
 class Store extends Observable<Settings> {
   constructor() {

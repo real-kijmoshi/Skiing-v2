@@ -1,15 +1,19 @@
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import { lastServer, parseServer } from '../lib/account'
 import { signIn } from '../lib/api'
-import { Backdrop } from '../ui/Backdrop'
-import { Shade } from '../ui/Shade'
-import { Button, Field, Floating, Group, T, useC } from '../ui/parts'
+import { FROM_ZERMATT, matterhorn } from '../lib/home'
+import { lightAt } from '../lib/light'
+import { Mountain } from '../ui/Mountain'
+import { colorsIn, Lit } from '../ui/theme'
+import { Button, Field, Group, T } from '../ui/parts'
 
 export default function Login() {
-  const c = useC()
+  const { width, height } = useWindowDimensions()
+  const [light] = useState(() => lightAt(Date.now(), FROM_ZERMATT.lat, FROM_ZERMATT.lon))
+  const c = colorsIn(light)
   const inset = useSafeAreaInsets()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -29,17 +33,12 @@ export default function Login() {
   }
 
   return (
-    <View style={[styles.fill, { backgroundColor: c.bg }]}>
-    <StatusBar style="light" />
-    <Backdrop />
-    <Shade />
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.fill}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingTop: inset.top + 36, paddingBottom: inset.bottom + 10 }]}>
-        <View style={styles.head}>
-          <T kind="display" accessibilityRole="header">Skiing</T>
-          <T kind="strong">Your runs and your friends, on the real mountain.</T>
-        </View>
-        <Floating style={styles.panel}>
+    <Lit value={c}><View style={[styles.fill, { backgroundColor: c.bg }]}>
+      <StatusBar style="light" />
+      <View style={StyleSheet.absoluteFill}><Mountain width={width} height={height * 0.72} terrain={matterhorn()} from={FROM_ZERMATT} light={light} figure="Piste" label="Piste" scene="login" top={inset.top + 26} bottom={220} /></View>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.fill} pointerEvents="box-none">
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, { paddingBottom: inset.bottom + 6 }]}>
+          <T kind="title">Your metres, behind the mountain you skied them on</T>
             <Group>
               <Field label="Name" value={name} onChangeText={setName} textContentType="username" autoComplete="username" autoCapitalize="none" autoCorrect={false} maxLength={24} returnKeyType="next" />
               <Field label={creating ? 'Password, at least 8 characters' : 'Password'} value={password} onChangeText={setPassword} secureTextEntry
@@ -50,12 +49,9 @@ export default function Login() {
             <Button title={creating ? 'Create account' : 'Log in'} busy={busy} onPress={submit} />
             <Button kind="plain" title={creating ? 'I already have an account' : 'Create an account'} onPress={() => { setCreating(!creating); setError('') }} />
             {!editServer && <Button kind="plain" title="Use another server" onPress={() => setEditServer(true)} />}
-        </Floating>
-      </ScrollView>
-    </KeyboardAvoidingView>
-    </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View></Lit>
   )
 }
-const styles = StyleSheet.create({
-  fill: { flex: 1 }, page: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 10, gap: 60, width: '100%', maxWidth: 480, alignSelf: 'center' }, head: { gap: 4, paddingHorizontal: 12 }, panel: { borderRadius: 40, padding: 14, gap: 8 },
-})
+const styles = StyleSheet.create({ fill: { flex: 1 }, page: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 24, gap: 14, width: '100%', maxWidth: 480, alignSelf: 'center' } })
