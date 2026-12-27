@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { account } from '../lib/account'
 import { outbox } from '../lib/outbox'
@@ -22,7 +22,7 @@ export default function Root() {
     return () => sub.remove()
   }, [login])
 
-  const base = c.dark ? DarkTheme : DefaultTheme
+  const base = DarkTheme
   const theme = { ...base, colors: { ...base.colors, primary: c.accentText, background: c.bg, card: c.bg, text: c.text, border: c.line } }
   const sheet = { presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.55, 1] as number[], headerShown: true } as const
   return (
@@ -32,6 +32,7 @@ export default function Root() {
           <Stack.Protected guard={!!login}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="day/[id]" />
+            <Stack.Screen name="all-days" options={{ ...sheet, sheetAllowedDetents: [1], title: 'All ski days' }} />
             <Stack.Screen name="new-day" options={{ ...sheet, title: 'New ski day' }} />
             <Stack.Screen name="join" options={{ ...sheet, title: 'Join friends' }} />
             <Stack.Screen name="lesson/[id]" options={{ ...sheet, title: '' }} />

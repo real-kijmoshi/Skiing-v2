@@ -1,4 +1,4 @@
-import { Alert, Linking } from 'react-native'
+import { Alert, Linking, View } from 'react-native'
 import { router } from 'expo-router'
 import type { Totals } from '@shared/types'
 import { account } from '../../../lib/account'
@@ -21,10 +21,12 @@ export default function You() {
   }
   return (
     <Screen refresh={reload}>
+      {t && <View accessible><T kind="huge" numberOfLines={1} adjustsFontSizeToFit>{metres(t.vertical)}</T><T dim>metres skied down</T></View>}
       {t ? <Stats items={[
-        ['Vertical', metres(t.vertical), 'm'], ['Ski days', String(t.days)], ['Distance', km(t.distance), 'km'], ['Runs', String(t.runs)],
+        ['Ski days', String(t.days)], ['Distance', km(t.distance), 'km'], ['Runs', String(t.runs)],
         ['Top speed', String(kmh(t.maxSpeed)), 'km/h'], ['Best air', t.bestAir ? t.bestAir.toFixed(1) : '–', t.bestAir ? 's' : undefined], ['Highest', t.altitude === null ? '–' : metres(t.altitude), t.altitude === null ? undefined : 'm'],
-        ['Skiing', ...hours(t.skiTime)],
+        ['Skiing', ...hours(t.skiTime)], ['Jumps', String(t.jumps)],
+     
       ]} /> : error && <Message retry={reload}>{error}</Message>}
       <Group title="Settings">
         <Row title="Voice and coach" chevron onPress={() => router.push('/voice')} />

@@ -10,18 +10,18 @@ const finished = new Map<string, Leg[]>()
 export function useTrack(day: DaySummary) {
   const me = account.login?.id ?? 0
   const key = `${account.login?.server}:${me}:${day.id}`
-  const [legs, setLegs] = useState<Leg[] | null>(finished.get(key) ?? null)
+  const [legs, setLegs] = useState<{ key: string; all: Leg[] } | null>(null)
   useEffect(() => {
     if (!day.id || finished.has(key)) return
     let stale = false
     get<{ trail: Fix[]; runs: Run[] }>(`/days/${day.id}/members/${me}`).then((d) => {
       const all = timeline(d.trail, d.runs)
       if (day.endedAt) finished.set(key, all)
-      if (!stale) setLegs(all)
+      if (!stale) setLegs({ key, all })
     }, () => {})
     return () => { stale = true }
   }, [key, day.mine.runs, day.endedAt])
-  return legs
+  return finished.get(key) ?? (legs?.key === key ? legs.all : null)
 }
 
 const areas = new Map<string, Resort>()

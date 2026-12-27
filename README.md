@@ -61,7 +61,7 @@ The app is in `mobile/`: one Expo (React Native) codebase with native controls o
 
 | | iPhone | Android |
 | --- | --- | --- |
-| Map | Apple Maps on every map: Record, ski day and logbook, with the resort's pistes and lifts | OpenStreetMap with the resort's pistes and lifts |
+| Map | Apple's 3D satellite map fills Logbook, Record and the ski day. Runs are coloured by speed, blue is slow and red is fast | OpenStreetMap, tilted but flat, with the same coloured runs |
 | Ski day | Map, replay and a timeline of runs and lifts with their real names. | Same |
 | Phone locked | Tracks in the background, with a Live Activity on the Lock Screen and in the Dynamic Island | Tracks in the background, with a notification |
 

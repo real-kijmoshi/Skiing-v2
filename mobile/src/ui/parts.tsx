@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { BlurView } from 'expo-blur'
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
 import * as Haptics from 'expo-haptics'
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
@@ -11,11 +12,11 @@ export const useC: () => Colors = useColors
 
 const figures: TextStyle = { fontVariant: ['tabular-nums'] }
 const sizes = {
-  title: { fontSize: 28, lineHeight: 34, fontWeight: '700' }, heading: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
+  display: { fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -1.2 }, title: { fontSize: 27, lineHeight: 33, fontWeight: '700', letterSpacing: -0.6 }, heading: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
   body: { fontSize: 17, lineHeight: 22 }, strong: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   small: { fontSize: 15, lineHeight: 20 }, note: { fontSize: 13, lineHeight: 18 },
-  number: { fontSize: 22, lineHeight: 28, fontWeight: '600', ...figures },
-  huge: { fontSize: 68, lineHeight: 74, fontWeight: '600', letterSpacing: -2, ...figures },
+  number: { fontSize: 32, lineHeight: 37, fontWeight: '700', letterSpacing: -1.1, ...figures },
+  huge: { fontSize: 64, lineHeight: 70, fontWeight: '700', letterSpacing: -3, ...figures },
 } satisfies Record<string, TextStyle>
 
 export function T({ kind = 'body', dim, color, style, children, ...rest }: {
@@ -50,11 +51,18 @@ export function Button({ title, icon, kind = 'filled', busy, disabled, style, on
   )
 }
 
-/** A floating control over the map: Liquid Glass where the system has it. */
+/** The material behind panels: Liquid Glass on iOS 26, blur on older iPhones, a solid tone on Android. Fills its parent. */
+export function Glass() {
+  const c = useC()
+  if (Platform.OS === 'ios' && isLiquidGlassAvailable()) return <GlassView colorScheme="dark" tintColor={c.glass} style={StyleSheet.absoluteFill} />
+  if (Platform.OS === 'ios') return <BlurView tint="dark" intensity={60} style={[StyleSheet.absoluteFill, { backgroundColor: c.glass }]} />
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor: c.solid }]} />
+}
+
+/** A rounded glass panel over the map. */
 export function Floating({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useC()
-  if (Platform.OS === 'ios' && isLiquidGlassAvailable()) return <GlassView isInteractive style={[styles.floating, style]}>{children}</GlassView>
-  return <View style={[styles.floating, styles.shadow, { backgroundColor: c.card }, style]}>{children}</View>
+  return <View style={[styles.floating, { borderColor: c.line }, style]}><Glass />{children}</View>
 }
 
 export function FloatingButton({ icon, label, title, onPress }: { icon: SymbolName; label: string; title?: string; onPress: () => void }) {
@@ -141,7 +149,7 @@ export function Segments<K extends string>({ options, value, onChange }: { optio
         const on = k === value
         return (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 7, bottom: 7 }} onPress={() => { if (!on) { tap(); onChange(k) } }}
-            style={[styles.segment, on && [styles.segmentOn, { backgroundColor: c.dark ? 'rgba(255,255,255,0.2)' : c.card }]]}>
+            style={[styles.segment, on && [styles.segmentOn, { backgroundColor: 'rgba(255,255,255,0.24)' }]]}>
             <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontWeight: on ? '600' : '400' }}>{label}</T>
           </Pressable>
         )
@@ -157,7 +165,7 @@ export function Stats({ items, plain }: { items: [label: string, value: string, 
       {items.map(([label, value, unit]) => (
         <View key={label} accessible style={styles.stat}>
           <T kind="note" dim>{label}</T>
-          <T kind="number">{value}{unit && <T kind="small" dim>{` ${unit}`}</T>}</T>
+          <T kind="number" style={styles.stat3} numberOfLines={1} adjustsFontSizeToFit>{value}{unit && <T kind="note" dim style={styles.unit}>{` ${unit}`}</T>}</T>
         </View>
       ))}
     </View>
@@ -165,9 +173,8 @@ export function Stats({ items, plain }: { items: [label: string, value: string, 
 }
 
 export function Avatar({ text, me, selected, talking, size = 40 }: { text: string; me?: boolean; selected?: boolean; talking?: boolean; size?: number }) {
-  const c = useC()
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: me ? c.accent : '#636369', borderColor: talking ? '#34c759' : '#ffffff', borderWidth: talking ? 4 : selected ? 3 : 2 }]}>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: me ? '#0a7aff' : '#3b4b6b', borderColor: talking ? '#34c759' : '#ffffff', borderWidth: talking ? 4 : selected ? 3 : 2 }]}>
       <Text allowFontScaling={false} style={{ fontWeight: '600', fontSize: size * 0.36, color: '#ffffff' }}>{text}</Text>
     </View>
   )
@@ -181,22 +188,21 @@ export function Message({ children, retry }: { children: string; retry?: () => v
 }
 
 const styles = StyleSheet.create({
-  center: { textAlign: 'center' },
-  button: { minHeight: 50, borderRadius: 14, borderCurve: 'continuous', paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  floating: { borderRadius: 24, overflow: 'visible' },
-  shadow: { boxShadow: '0 1px 6px rgba(0,0,0,0.22)' },
-  floatingButton: { minWidth: 44, minHeight: 44, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  center: { textAlign: 'center' }, unit: { letterSpacing: 0 }, stat3: { fontSize: 25, lineHeight: 31, letterSpacing: -0.7 },
+  button: { minHeight: 54, borderRadius: 27, borderCurve: 'continuous', paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  floating: { borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  floatingButton: { minWidth: 48, minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   group: { gap: 8 }, groupTitle: { paddingHorizontal: 16 },
-  card: { borderRadius: 12, borderCurve: 'continuous', overflow: 'hidden' },
+  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
-  row: { minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { minHeight: 54, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowMain: { flex: 1, gap: 1 }, rowValue: { alignItems: 'flex-end', gap: 1, flexShrink: 0, maxWidth: '55%' },
   field: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 }, input: { paddingVertical: 4, minHeight: 32 },
-  segments: { flexDirection: 'row', borderRadius: 9, borderCurve: 'continuous', padding: 2 },
-  segment: { flex: 1, minHeight: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 7, borderCurve: 'continuous', paddingHorizontal: 4 },
+  segments: { flexDirection: 'row', borderRadius: 19, borderCurve: 'continuous', padding: 3 },
+  segment: { flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 4 },
   segmentOn: { boxShadow: '0 1px 3px rgba(0,0,0,0.16)' },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 }, padded: { padding: 16 }, stat: { width: '33.33%', paddingRight: 8 },
-  cursor: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 7, borderColor: '#006ce0', boxShadow: '0 1px 4px rgba(0,0,0,0.4)' },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }, padded: { padding: 18 }, stat: { width: '33.33%', paddingRight: 8 },
+  cursor: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 7, borderColor: '#0a7aff', boxShadow: '0 1px 4px rgba(0,0,0,0.4)' },
   avatar: { alignItems: 'center', justifyContent: 'center' },
   message: { padding: 32, gap: 16, alignItems: 'center' },
 })

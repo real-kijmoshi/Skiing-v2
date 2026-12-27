@@ -1,9 +1,11 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
-import { Pressable, StyleSheet } from 'react-native'
+import { Pressable, StyleSheet, useWindowDimensions } from 'react-native'
 import { Camera, GeoJSONSource, Layer, Map, Marker, RasterSource, type CameraRef } from '@maplibre/maplibre-react-native'
+import { frame } from '../lib/camera'
 import { initials } from '../lib/format'
+import { bySpeed } from '../lib/speed'
 import { Avatar, Cursor } from './parts'
-import { framing, LEG_COLORS, PISTE_COLORS, PISTES, type MapHandle, type MapProps } from './map-types'
+import { framing, PISTE_COLORS, PISTES, type MapHandle, type MapProps } from './map-types'
 
 /** OpenStreetMap with OpenSnowMap's pistes and lifts, for Android. Needs no Google key. */
 const STYLE = {
@@ -14,16 +16,17 @@ const STYLE = {
   layers: [{ id: 'osm', type: 'raster' as const, source: 'osm' }],
 }
 
-export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, inset, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
+export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, scene, inset, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
   const camera = useRef<CameraRef>(null)
   const ready = useRef(false)
-  const placed = useRef(false)
+  const placed = useRef<string | number | null>(null)
+  const { width, height } = useWindowDimensions()
   const lines = useMemo(() => ({
     type: 'FeatureCollection' as const,
-    features: legs.filter((l) => l.points.length > 1).map((l) => ({
-      type: 'Feature' as const, properties: { run: l.kind === 'run', color: LEG_COLORS[l.kind], opacity: focus !== null && focus !== l.id ? 0.25 : 1 },
-      geometry: { type: 'LineString' as const, coordinates: l.points.map((f) => [f.lon, f.lat]) },
-    })),
+    features: legs.filter((l) => l.points.length > 1).flatMap((l) => (l.kind === 'run' ? bySpeed(l.points) : [{ color: '#5b6579', points: l.points }]).map((s) => ({
+      type: 'Feature' as const, properties: { run: l.kind === 'run', color: s.color, opacity: focus !== null && focus !== l.id ? 0.25 : 1 },
+      geometry: { type: 'LineString' as const, coordinates: s.points.map((f) => [f.lon, f.lat]) },
+    }))),
   }), [legs, focus])
 
   const slopes = useMemo(() => ({
@@ -37,19 +40,20 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   function show(duration: number) {
     const places = framing(members, legs, focus)
     if (!places.length || !ready.current) return false
-    const padding = { top: inset.top + 50, bottom: inset.bottom + 40, left: 50, right: 50 }
-    if (places.length === 1) camera.current?.easeTo({ center: [places[0]!.lon, places[0]!.lat], zoom: 14, padding, duration })
-    else {
-      const lat = places.map((p) => p.lat), lon = places.map((p) => p.lon)
-      camera.current?.fitBounds([Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)], { padding, duration })
-    }
+    const v = frame(places, { width, height, top: inset.top + 40, right: 36, bottom: inset.bottom + 34, left: 36 }, 45)
+    // MapLibre measures distance in zoom levels.
+    const zoom = Math.log2((40_075_017 * Math.cos((v.lat * Math.PI) / 180) * height) / (512 * 2 * v.distance * Math.tan(Math.PI / 12)))
+    const stop = { center: [v.lon, v.lat] as [number, number], zoom, bearing: v.heading, pitch: v.pitch }
+    if (duration) camera.current?.flyTo({ ...stop, duration })
+    else camera.current?.jumpTo(stop)
     return true
   }
   useImperativeHandle(ref, () => ({ showEveryone: () => { show(400) } }))
-  const first = () => { if (!placed.current) placed.current = show(0) }
-  useEffect(first, [members, legs])
+  // Flies to a new day as soon as its track is there.
+  const first = () => { if (placed.current !== scene && show(placed.current === null ? 0 : 1400)) placed.current = scene }
+  useEffect(first, [members, legs, scene])
   // Zooms to a chosen run, and back out again.
-  useEffect(() => { if (placed.current) show(400) }, [focus])
+  useEffect(() => { if (placed.current !== null) show(900) }, [focus])
 
   return (
     <Map style={StyleSheet.absoluteFill} mapStyle={STYLE} logo={false} attribution attributionPosition={{ top: inset.top + 64, left: 12 }}

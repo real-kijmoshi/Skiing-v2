@@ -15,12 +15,15 @@ export interface MapProps {
   /** Pistes and lifts to draw. Until they load, OpenSnowMap's tiles stand in. */
   resort: Resort | null
   satellite: boolean
+  /** What is shown, for example a day. The camera moves when this changes. */
+  scene: string | number
   /** Space covered by the header and the sheet, in points. */
   inset: { top: number; bottom: number }
   onSelect: (id: number) => void
 }
-export const LEG_COLORS = { run: '#ff6a00', lift: '#5b5b61', break: '#8e8e93' }
+export const LEG_COLORS = { run: '#ff6a00', lift: '#d5deee', break: '#8e8e93' }
 export const PISTE_COLORS: Record<Difficulty, string> = { green: '#1f9d55', blue: '#1f6fe5', red: '#d5202f', black: '#15181f', freeride: '#e59a00', unknown: '#7a8699' }
+export const MATTERHORN = { lat: 45.982, lon: 7.668, heading: 205, pitch: 66, distance: 11_000 }
 export const PISTES = 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'
 
 /** What to fit on screen: one leg, or the whole track with everyone who was around. */

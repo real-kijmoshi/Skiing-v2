@@ -24,15 +24,15 @@ export function Timeline({ legs, places, focus, onFocus }: { legs: Leg[]; places
             accessibilityLabel={[title, place?.difficulty && `${place.difficulty} piste`, ...about, run ? `${metres(run.vertical)} metres down, ${kmh(run.maxSpeed)} km/h top speed` : l.gain ? `${metres(l.gain)} metres up` : null].filter(Boolean).join(', ')}
             onPress={() => { tap(); onFocus(on ? null : l.id) }} style={({ pressed }) => [styles.row, (on || pressed) && { backgroundColor: c.fill }]}>
             <View style={styles.mark}>
-              {run ? <View style={[styles.piste, { backgroundColor: PISTE_COLORS[place?.difficulty ?? 'unknown'], borderColor: c.dim }]} />
+              {run ? <View style={[styles.piste, { backgroundColor: PISTE_COLORS[place?.difficulty ?? 'unknown'], borderColor: '#ffffff' }]} />
                 : <Icon size={14} color={c.dim} name={l.kind === 'lift' ? { ios: 'arrow.up', android: 'arrow_upward' } : { ios: 'pause', android: 'pause' }} />}
             </View>
             <View style={[styles.text, { borderBottomColor: c.line }]}>
               <View style={styles.main}>
-                <T kind={run ? 'body' : 'small'} dim={!run} numberOfLines={1}>{title}</T>
+                <T kind={run ? 'strong' : 'small'} dim={!run} numberOfLines={1}>{title}</T>
                 <T kind="note" dim numberOfLines={1}>{about.filter(Boolean).join(' · ')}</T>
               </View>
-              {run ? <View style={styles.right}><T style={styles.tabular}>{metres(run.vertical)} m</T><T kind="note" dim style={styles.tabular}>{kmh(run.maxSpeed)} km/h</T></View>
+              {run ? <View style={styles.right}><T kind="strong" style={styles.tabular}>{metres(run.vertical)} m</T><T kind="note" dim style={styles.tabular}>{kmh(run.maxSpeed)} km/h</T></View>
                 : l.gain > 0 && <T kind="small" dim style={styles.tabular}>{metres(l.gain)} m</T>}
             </View>
           </Pressable>
@@ -42,6 +42,6 @@ export function Timeline({ legs, places, focus, onFocus }: { legs: Leg[]; places
   )
 }
 const styles = StyleSheet.create({
-  list: { marginHorizontal: -16 }, row: { flexDirection: 'row', paddingLeft: 16 }, mark: { width: 28, justifyContent: 'center' }, piste: { width: 14, height: 14, borderRadius: 7, borderWidth: StyleSheet.hairlineWidth },
-  text: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingRight: 16, borderBottomWidth: StyleSheet.hairlineWidth }, main: { flex: 1 }, right: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
+  list: { marginHorizontal: -20 }, row: { flexDirection: 'row', paddingLeft: 20 }, mark: { width: 32, justifyContent: 'center' }, piste: { width: 17, height: 17, borderRadius: 9, borderWidth: 2 },
+  text: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingRight: 20, borderBottomWidth: StyleSheet.hairlineWidth }, main: { flex: 1 }, right: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
 })

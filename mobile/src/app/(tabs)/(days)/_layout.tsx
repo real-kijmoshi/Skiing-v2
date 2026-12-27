@@ -1,7 +1,6 @@
 import { Stack } from 'expo-router'
-import { useColors } from '../../../ui/theme'
 
+/** The map fills this screen. */
 export default function Layout() {
-  const c = useColors()
-  return <Stack screenOptions={{ title: 'Logbook', headerLargeTitle: true, headerShadowVisible: false, headerLargeTitleShadowVisible: false, headerTintColor: c.accentText, headerTitleStyle: { color: c.text }, headerTransparent: process.env.EXPO_OS === 'ios', headerStyle: process.env.EXPO_OS === 'ios' ? undefined : { backgroundColor: c.bg } }} />
+  return <Stack screenOptions={{ headerShown: false }} />
 }

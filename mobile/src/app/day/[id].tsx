@@ -135,8 +135,8 @@ export default function DayScreen() {
 
   return (
     <View style={styles.fill}>
-      <StatusBar style={satellite ? 'light' : 'auto'} />
-      <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite={satellite}
+      <StatusBar style="light" />
+      <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite={satellite} scene={person.id}
         inset={{ top: inset.top + 56, bottom: detent === 0 ? headerHeight : height * 0.52 }} onSelect={select} />
       <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 6 }]}>
         <FloatingButton icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back to ski days" onPress={back} />
@@ -218,7 +218,6 @@ function DayTimeline({ day, me, person, trail, legs, resort, names, focus, onFoc
 const SIGNS: [Difficulty, string][] = [['green', 'Green'], ['blue', 'Blue'], ['red', 'Red'], ['black', 'Black'], ['freeride', 'Freeride']]
 /** How much of the resort this person has skied today. */
 function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Place> }) {
-  const c = useC()
   const done = new Set([...names.values()].filter((p) => p.difficulty).flatMap((p) => p.all))
   const signs = SIGNS.map(([d, label]) => {
     const all = new Set(resort.pistes.flatMap((p) => (p.difficulty === d && p.name ? [p.name] : [])))
@@ -233,7 +232,7 @@ function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Plac
       <View style={styles.signs}>
         {signs.map((s) => (
           <View key={s.d} accessible accessibilityLabel={`${s.label}: ${s.done} of ${s.all} skied`} style={styles.sign}>
-            <View style={[styles.disc, { backgroundColor: PISTE_COLORS[s.d], borderColor: c.dim }]} /><T kind="small" style={styles.tabular}>{s.done}/{s.all}</T>
+            <View style={[styles.disc, { backgroundColor: PISTE_COLORS[s.d], borderColor: '#ffffff' }]} /><T kind="small" style={styles.tabular}>{s.done}/{s.all}</T>
           </View>
         ))}
       </View>
@@ -278,13 +277,13 @@ function Coach({ bottom }: { bottom: number }) {
 }
 
 const styles = StyleSheet.create({
-  resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 18, paddingVertical: 4 }, sign: { flexDirection: 'row', alignItems: 'center', gap: 6 }, disc: { width: 12, height: 12, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth }, tabular: { fontVariant: ['tabular-nums'] },
-  fill: { flex: 1, backgroundColor: '#e8e6e0' }, loading: { flex: 1, justifyContent: 'center' },
+  resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 18, paddingVertical: 4 }, sign: { flexDirection: 'row', alignItems: 'center', gap: 6 }, disc: { width: 16, height: 16, borderRadius: 8, borderWidth: 2 }, tabular: { fontVariant: ['tabular-nums'] },
+  fill: { flex: 1, backgroundColor: '#0b1528' }, loading: { flex: 1, justifyContent: 'center' },
   top: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }, topRight: { flexDirection: 'row', gap: 8 },
   news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 }, newsText: { fontWeight: '600', flexShrink: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: 10, gap: 12 }, figures: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 }, grow: { flex: 1 },
+  header: { paddingHorizontal: 20, paddingBottom: 10, gap: 14 }, figures: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 }, grow: { flex: 1 },
   controls: { flexDirection: 'row', gap: 10 }, control: { flex: 1 },
-  content: { padding: 16, paddingTop: 8, gap: 20 }, bleed: { marginHorizontal: -16 }, chips: { paddingHorizontal: 16, gap: 8 }, chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' },
+  content: { padding: 20, paddingTop: 8, gap: 22 }, bleed: { marginHorizontal: -20 }, chips: { paddingHorizontal: 20, gap: 8 }, chip: { minHeight: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center' },
   chat: { gap: 8 }, bubble: { borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10, maxWidth: '88%', alignSelf: 'flex-start' }, mine: { alignSelf: 'flex-end' },
   ask: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderCurve: 'continuous', padding: 5 }, askInput: { flex: 1, fontSize: 17, lineHeight: 22, paddingHorizontal: 12, paddingVertical: 8, maxHeight: 110 }, send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
 })

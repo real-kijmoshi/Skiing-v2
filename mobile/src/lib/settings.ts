@@ -11,7 +11,7 @@ export interface Settings {
   jumps: boolean
   satellite: boolean
 }
-const defaults: Settings = { coach: 'greta', runs: true, coachTips: true, friends: true, quietWhileSkiing: true, jumps: true, satellite: false }
+const defaults: Settings = { coach: 'greta', runs: true, coachTips: true, friends: true, quietWhileSkiing: true, jumps: true, satellite: true }
 
 class Store extends Observable<Settings> {
   constructor() {

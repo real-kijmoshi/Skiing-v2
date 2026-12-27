@@ -1,55 +1,58 @@
 import { Fragment, memo, useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
-import { StyleSheet } from 'react-native'
+import { StyleSheet, useWindowDimensions } from 'react-native'
 import MapView, { Marker, Polyline, UrlTile } from 'react-native-maps'
-import type { Resort } from '@shared/types'
+import type { Fix, Resort } from '@shared/types'
+import { frame } from '../lib/camera'
 import { initials } from '../lib/format'
-import { Avatar, Cursor } from './parts'
+import { bySpeed } from '../lib/speed'
+import { Avatar, Cursor, T } from './parts'
 import { framing, LEG_COLORS, PISTE_COLORS, PISTES, type MapHandle, type MapProps } from './map-types'
 
 const at = (line: [number, number][]) => line.map(([latitude, longitude]) => ({ latitude, longitude }))
+const coords = (points: Fix[]) => points.map((f) => ({ latitude: f.lat, longitude: f.lon }))
 const Pistes = memo(function Pistes({ resort }: { resort: Resort }) {
   return <>
-    {resort.lifts.map((l, i) => <Polyline key={`l${i}`} coordinates={at(l.line)} strokeColor="#3a4458" strokeWidth={1.5} zIndex={1} />)}
-    {resort.pistes.map((p, i) => <Polyline key={`p${i}`} coordinates={at(p.line)} strokeColor={PISTE_COLORS[p.difficulty] + 'b0'} strokeWidth={2.5} zIndex={1} lineJoin="round" />)}
+    {resort.lifts.map((l, i) => <Polyline key={`l${i}`} coordinates={at(l.line)} strokeColor="#ffffff90" strokeWidth={1} zIndex={1} />)}
+    {resort.pistes.map((p, i) => <Polyline key={`p${i}`} coordinates={at(p.line)} strokeColor={PISTE_COLORS[p.difficulty] + '90'} strokeWidth={2} zIndex={1} lineJoin="round" />)}
   </>
 })
 
-/** Apple Maps with the resort's pistes and lifts on top. */
-export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, satellite, inset, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
+/** Apple's 3D satellite map with the resort's pistes and lifts on top. */
+export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, satellite, scene, inset, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
   const map = useRef<MapView>(null)
   const ready = useRef(false)
-  const placed = useRef(false)
-  const lines = useMemo(() => legs.filter((l) => l.points.length > 1).map((l) => ({ ...l, at: l.points.map((f) => ({ latitude: f.lat, longitude: f.lon })) })), [legs])
+  const placed = useRef<string | number | null>(null)
+  const { width, height } = useWindowDimensions()
+  const lines = useMemo(() => legs.filter((l) => l.points.length > 1).map((l) => ({ id: l.id, run: l.kind === 'run', at: coords(l.points), pieces: l.kind === 'run' ? bySpeed(l.points).map((s) => ({ color: s.color, at: coords(s.points) })) : [] })), [legs])
 
   function show(animated: boolean) {
     const places = framing(members, legs, focus)
     if (!places.length || !ready.current) return false
-    if (places.length === 1) {
-      map.current?.animateToRegion({ latitude: places[0]!.lat - 0.006, longitude: places[0]!.lon, latitudeDelta: 0.03, longitudeDelta: 0.03 }, animated ? 400 : 0)
-    } else {
-      map.current?.fitToCoordinates(places.map((p) => ({ latitude: p.lat, longitude: p.lon })), {
-        animated, edgePadding: { top: inset.top + 50, bottom: inset.bottom + 40, left: 50, right: 50 },
-      })
-    }
+    const v = frame(places, { width, height, top: inset.top + 40, right: 36, bottom: inset.bottom + 34, left: 36 })
+    const camera = { center: { latitude: v.lat, longitude: v.lon }, heading: v.heading, pitch: v.pitch, altitude: v.distance * Math.cos((v.pitch * Math.PI) / 180) }
+    if (animated) map.current?.animateCamera(camera, { duration: 1400 })
+    else map.current?.setCamera(camera)
     return true
   }
   useImperativeHandle(ref, () => ({ showEveryone: () => { show(true) } }))
-  const first = () => { if (!placed.current) placed.current = show(false) }
-  useEffect(first, [members, legs])
+  // Flies to a new day as soon as its track is there.
+  const first = () => { if (placed.current !== scene && show(placed.current !== null)) placed.current = scene }
+  useEffect(first, [members, legs, scene])
   // Zooms to a chosen run, and back out again.
-  useEffect(() => { if (placed.current) show(true) }, [focus])
+  useEffect(() => { if (placed.current !== null) show(true) }, [focus])
 
-  return (
+  return <>
     <MapView ref={map} style={StyleSheet.absoluteFill} mapType={satellite ? 'hybridFlyover' : 'standard'} showsCompass={false} pitchEnabled
-      mapPadding={{ top: inset.top, bottom: inset.bottom, left: 0, right: 0 }} onMapReady={() => { ready.current = true; first() }}
+      userInterfaceStyle="dark" legalLabelInsets={{ top: 0, right: 0, bottom: inset.bottom + 4, left: 16 }} onMapReady={() => { ready.current = true; first() }}
       initialRegion={{ latitude: 46.5, longitude: 9.5, latitudeDelta: 6, longitudeDelta: 6 }}>
       {resort ? <Pistes resort={resort} /> : <UrlTile urlTemplate={PISTES} maximumZ={18} zIndex={1} />}
       {lines.map((l) => {
         const faint = focus !== null && focus !== l.id
-        const run = l.kind === 'run'
         return <Fragment key={l.id}>
-          {run && !faint && <Polyline coordinates={l.at} strokeColor="#ffffff" strokeWidth={focus ? 9 : 6} zIndex={3} lineJoin="round" />}
-          <Polyline coordinates={l.at} strokeColor={LEG_COLORS[l.kind] + (faint ? '40' : 'ff')} strokeWidth={run ? (focus && !faint ? 6 : 4) : 2.5} lineDashPattern={run ? undefined : [6, 5]} zIndex={run ? 4 : 2} lineJoin="round" />
+          {l.run ? <>
+            {!faint && <Polyline coordinates={l.at} strokeColor="#ffffff" strokeWidth={focus ? 10 : 7} zIndex={3} lineJoin="round" />}
+            {l.pieces.map((s, i) => <Polyline key={i} coordinates={s.at} strokeColor={s.color + (faint ? '50' : 'ff')} strokeWidth={focus && !faint ? 7 : 4.5} zIndex={4} lineJoin="round" />)}
+          </> : <Polyline coordinates={l.at} strokeColor={LEG_COLORS.lift + (faint ? '40' : 'c0')} strokeWidth={2} lineDashPattern={[6, 5]} zIndex={2} />}
         </Fragment>
       })}
       {cursor && <Marker coordinate={{ latitude: cursor.lat, longitude: cursor.lon }} anchor={{ x: 0.5, y: 0.5 }} zIndex={20}><Cursor /></Marker>}
@@ -60,5 +63,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
         </Marker>
       ))}
     </MapView>
-  )
+    <T kind="note" pointerEvents="none" style={[styles.credit, { bottom: inset.bottom + 6 }]}>{resort ? '© OpenStreetMap contributors' : '© OpenSnowMap, OpenStreetMap'}</T>
+  </>
 }
+const styles = StyleSheet.create({ credit: { position: 'absolute', right: 16, fontSize: 10, lineHeight: 13, textShadowColor: 'rgba(11,21,40,0.9)', textShadowRadius: 4 } })

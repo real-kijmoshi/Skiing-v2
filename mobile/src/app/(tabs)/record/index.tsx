@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Linking, StyleSheet, View } from 'react-native'
 import { router, useIsFocused } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -9,17 +9,17 @@ import { useGet } from '../../../lib/api'
 import { km, kmh, metres, runs } from '../../../lib/format'
 import { recorder } from '../../../lib/recorder'
 import { session } from '../../../lib/session'
-import { settings } from '../../../lib/settings'
 import { confirmStop, startSkiing } from '../../../lib/start'
 import { useResort, useTrack } from '../../../lib/track'
-import { Button, FloatingButton, T, useC } from '../../../ui/parts'
-import type { MapHandle } from '../../../ui/map-types'
+import { Button, Floating, T, useC } from '../../../ui/parts'
+import { Backdrop } from '../../../ui/Backdrop'
+import { Shade } from '../../../ui/Shade'
 import { SkiMap } from '../../../ui/SkiMap'
 import { TalkButton } from '../../../ui/TalkButton'
 
 const NONE: DaySummary = { id: 0, name: '', location: null, startedAt: 0, endedAt: 0, creatorId: 0, memberCount: 0, mine: { runs: 0, distance: 0, vertical: 0, maxSpeed: 0, skiTime: 0, jumps: 0, bestAir: 0 } }
 
-/** The map, and one button. */
+/** The map and one button. While you ski: black, with numbers you can read in goggles. */
 export default function Record() {
   const { data, reload } = useGet<DaySummary[]>('/days')
   const inset = useSafeAreaInsets()
@@ -38,52 +38,55 @@ export default function Record() {
     try { await startSkiing(open); void reload() } catch (e) { setError((e as Error).message) }
     setBusy(false)
   }
-  const map = useRef<MapHandle>(null)
-  const { satellite } = settings.useValue()
   const me = account.login?.id ?? 0
   // Where you are: live while tracking, before that where you last skied.
   const recent = data?.find((d) => d.id === rec.day?.dayId) ?? open ?? data?.find((d) => d.mine.distance > 0)
   const legs = useTrack(recent ?? NONE)
   const resort = useResort(recent?.id ?? 0, (recent?.mine.distance ?? 0) > 0)
-  const live = day?.id === rec.day?.dayId ? day?.members : undefined
-  const last = rec.fix ?? legs?.at(-1)?.points.at(-1) ?? null
-  const people = live?.some((m) => m.last) ? live : last ? [{ id: me, username: account.login?.username ?? '', stats: (recent ?? NONE).mine, phase: 'unknown' as const, last }] : []
+  const last = legs?.at(-1)?.points.at(-1) ?? null
+  const people = last ? [{ id: me, username: account.login?.username ?? '', stats: (recent ?? NONE).mine, phase: 'unknown' as const, last }] : []
   const shown = people.length > 0
   const problem = rec.error ?? error
   const mine = day?.id === rec.day?.dayId ? day?.mine : undefined
   const phase = day?.members.find((m) => m.id === account.login?.id)?.phase
 
-  const tracking = !!rec.day
-  return (
-    <View style={[styles.page, { backgroundColor: c.fill }]}>
-      {focused && <StatusBar style={satellite && shown ? 'light' : 'auto'} />}
-      {shown && <SkiMap ref={map} members={people} meId={me} selected={me} talkers={[]} legs={tracking || open ? legs ?? [] : []} focus={null} cursor={null} resort={resort} satellite={satellite}
-        inset={{ top: inset.top + 50, bottom: panel }} onSelect={() => {}} />}
-      <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 6 }]}>
-        {process.env.EXPO_OS === 'ios' && shown && <FloatingButton icon={{ ios: satellite ? 'map' : 'globe.europe.africa.fill', android: 'map' }} label={satellite ? 'Standard map' : 'Satellite map'} onPress={() => settings.change({ satellite: !satellite })} />}
-      </View>
-      <View onLayout={(e) => setPanel(Math.round(e.nativeEvent.layout.height))} style={[styles.panel, { backgroundColor: c.dark ? c.card : '#ffffff', paddingBottom: inset.bottom + 74 }]}>
-        {tracking ? <>
-          <View style={styles.head}>
-            <View accessible style={styles.speed}><T kind="huge" maxFontSizeMultiplier={1}>{kmh(rec.fix?.speed ?? 0)}</T><T kind="heading" dim style={styles.unit}>km/h</T></View>
-            <View style={styles.side}><T kind="strong">{phase === 'down' ? 'Skiing' : phase === 'up' ? 'On the lift' : 'Tracking'}</T><Elapsed since={rec.day!.startedAt} /></View>
-          </View>
-          <View style={styles.figures}>
-            <Figure value={metres(mine?.vertical ?? 0)} unit="m down" /><Figure value={String(mine?.runs ?? 0)} unit={mine?.runs === 1 ? 'run' : 'runs'} />
-            <Figure value={String(kmh(mine?.maxSpeed ?? 0))} unit="km/h top" /><Figure value={km(mine?.distance ?? 0)} unit="km" />
-          </View>
-          {rec.offline && <T kind="small" dim accessibilityLiveRegion="polite">No signal. Your track is saved and uploads later.</T>}
+  if (rec.day) {
+    return (
+      <View style={[styles.page, styles.live, { paddingTop: inset.top + 14, paddingBottom: inset.bottom + 74 }]}>
+        {focused && <StatusBar style="light" />}
+        <View style={styles.head}><T kind="heading">{phase === 'down' ? 'Skiing' : phase === 'up' ? 'On the lift' : rec.day.name}</T><Elapsed since={rec.day.startedAt} /></View>
+        <View accessible style={styles.speed}>
+          <T style={styles.giant} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit>{kmh(rec.fix?.speed ?? 0)}</T>
+          <T kind="title" dim>km/h</T>
+        </View>
+        <View style={styles.grid}>
+          <Figure color="#5ac8ff" value={metres(mine?.vertical ?? 0)} unit="metres down" /><Figure color="#ff6a5e" value={String(kmh(mine?.maxSpeed ?? 0))} unit="km/h top" />
+          <Figure color="#ffd43b" value={String(mine?.runs ?? 0)} unit={mine?.runs === 1 ? 'run' : 'runs'} /><Figure color="#4ade80" value={km(mine?.distance ?? 0)} unit="km" />
+        </View>
+        {rec.offline && <T kind="small" dim accessibilityLiveRegion="polite">No signal. Your track is saved and uploads later.</T>}
+        <View style={styles.actions}>
           <View style={styles.row}><Button kind="tinted" title="Stop" icon={{ ios: 'stop.fill', android: 'stop' }} accessibilityLabel="Stop tracking" style={styles.fill} onPress={confirmStop} /><TalkButton disabled={!connected} /></View>
-          <Button kind="plain" title="Timeline and friends" onPress={() => router.push(`/day/${rec.day!.dayId}`)} />
-        </> : <>
+          <Button title="Map and friends" icon={{ ios: 'mountain.2.fill', android: 'landscape' }} onPress={() => router.push(`/day/${rec.day!.dayId}`)} />
+        </View>
+      </View>
+    )
+  }
+  return (
+    <View style={[styles.page, { backgroundColor: c.bg }]}>
+      {focused && <StatusBar style="light" />}
+      {last ? <SkiMap ref={null} members={people} meId={me} selected={me} talkers={[]} legs={legs ?? []} focus={null} cursor={null} resort={resort} satellite scene={recent?.id ?? 0}
+        inset={{ top: inset.top + 40, bottom: panel }} onSelect={noop} /> : <Backdrop />}
+      <Shade />
+      <View onLayout={(e) => setPanel(Math.round(e.nativeEvent.layout.height) + 90)} style={[styles.side, { bottom: inset.bottom + 68 }]}>
+        <Floating style={styles.panel}>
           <View>
             <T kind="title" accessibilityRole="header">{open ? open.name : 'Ready to ski'}</T>
-            <T kind="small" dim>{open ? [open.location, runs(open.mine.runs), `${metres(open.mine.vertical)} m down`].filter(Boolean).join(', ') : 'Runs and lifts are found automatically.'}</T>
+            <T kind="small" dim>{open ? [open.location, runs(open.mine.runs), `${metres(open.mine.vertical)} m down`].filter(Boolean).join(', ') : 'Then put your phone away. Runs and lifts are found for you.'}</T>
           </View>
           {!!problem && <T color={c.red} accessibilityRole="alert" onPress={rec.error ? () => void Linking.openSettings() : undefined}>{problem}</T>}
-          <Button title={open ? 'Continue' : 'Start'} accessibilityLabel="Start tracking" busy={busy} onPress={start} />
+          <Button title={open ? 'Keep skiing' : 'Start'} icon={{ ios: 'play.fill', android: 'play_arrow' }} accessibilityLabel="Start tracking" busy={busy} style={styles.start} onPress={start} />
           {!open && <Button kind="plain" title="Join friends with a code" onPress={() => router.push('/join')} />}
-        </>}
+        </Floating>
       </View>
     </View>
   )
@@ -93,13 +96,18 @@ function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
   const s = Math.max(0, Math.floor((now - since) / 1000)), two = (n: number) => String(n).padStart(2, '0')
-  return <T dim style={styles.tabular}>{Math.floor(s / 3600)}:{two(Math.floor(s / 60) % 60)}:{two(s % 60)}</T>
+  return <T kind="heading" dim style={styles.tabular}>{Math.floor(s / 3600)}:{two(Math.floor(s / 60) % 60)}:{two(s % 60)}</T>
 }
-const Figure = ({ value, unit }: { value: string; unit: string }) => <View accessible><T kind="number">{value}</T><T kind="note" dim>{unit}</T></View>
+const Figure = ({ value, unit, color }: { value: string; unit: string; color: string }) => (
+  <View accessible style={styles.figure}><T color={color} style={styles.big} maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit>{value}</T><T kind="small" dim>{unit}</T></View>
+)
+
+const noop = () => {}
 
 const styles = StyleSheet.create({
-  page: { flex: 1 }, fill: { flex: 1 }, top: { position: 'absolute', right: 16 }, tabular: { fontVariant: ['tabular-nums'] },
-  panel: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderCurve: 'continuous', padding: 16, gap: 14, boxShadow: '0 -1px 10px rgba(0,0,0,0.14)' },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, speed: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 }, unit: { marginBottom: 12 }, side: { alignItems: 'flex-end' },
-  figures: { flexDirection: 'row', justifyContent: 'space-between' }, row: { flexDirection: 'row', gap: 10 },
+  page: { flex: 1 }, fill: { flex: 1 }, tabular: { fontVariant: ['tabular-nums'] },
+  live: { backgroundColor: '#000000', paddingHorizontal: 20, justifyContent: 'space-between' }, head: { flexDirection: 'row', justifyContent: 'space-between' },
+  speed: { alignItems: 'center' }, giant: { fontSize: 188, lineHeight: 192, fontWeight: '700', letterSpacing: -10, fontVariant: ['tabular-nums'] },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }, figure: { width: '50%', paddingRight: 10 }, big: { fontSize: 46, lineHeight: 51, fontWeight: '700', letterSpacing: -1.8, fontVariant: ['tabular-nums'] },
+  actions: { gap: 10 }, row: { flexDirection: 'row', gap: 10 }, side: { position: 'absolute', left: 12, right: 12 }, panel: { borderRadius: 34, padding: 20, gap: 16, width: '100%', maxWidth: 560, alignSelf: 'center' }, start: { minHeight: 64, borderRadius: 32 },
 })
