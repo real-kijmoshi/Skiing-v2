@@ -1,4 +1,5 @@
-import { Alert, Linking } from 'react-native'
+import { Alert, Linking, Platform } from 'react-native'
+import { requireOptionalNativeModule } from 'expo'
 import { router } from 'expo-router'
 import type { Totals } from '@shared/types'
 import { account } from '../../../lib/account'
@@ -10,6 +11,19 @@ import { signOut } from '../../../lib/session'
 import { Fall } from '../../../ui/Fall'
 import { Group, Message, Row, Stats, T } from '../../../ui/parts'
 import { Page } from '../../../ui/Page'
+
+async function openBootSensor() {
+  const sensor = requireOptionalNativeModule<{ open: () => Promise<boolean> }>('PisteMotion')
+  if (!sensor) {
+    Alert.alert('Rebuild Piste', 'Install the iOS build with PisteMotion. This test needs a real iPhone.')
+    return
+  }
+  try {
+    if (!await sensor.open()) Alert.alert('Close other sheets and try again.')
+  } catch {
+    Alert.alert('Could not open the sensor test.')
+  }
+}
 
 export default function You() {
   const { login } = account.useValue()
@@ -34,6 +48,7 @@ export default function You() {
         {yours.map((m) => <Row key={`${m.lat},${m.lon}`} title={m.name ?? 'Unnamed mountain'} detail={`Last on ${date(m.lastAt)}`} value={`${m.days} ${m.days === 1 ? 'day' : 'days'}`} chevron onPress={() => { place.go({ lat: m.lat, lon: m.lon, name: m.name }); router.navigate('/') }} />)}
       </Group>}
       <Group title="Settings">
+        {Platform.OS === 'ios' && <Row title="Boot Sensor" detail="AirPods motion test" chevron onPress={() => void openBootSensor()} />}
         <Row title="Voice and coach" chevron onPress={() => router.push('/voice')} />
         <Row title="Location and microphone" chevron onPress={() => void Linking.openSettings()} />
       </Group>

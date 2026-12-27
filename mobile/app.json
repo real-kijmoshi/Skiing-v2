@@ -15,7 +15,7 @@
           "location",
           "audio"
         ],
-        "NSMotionUsageDescription": "Measures the airtime of your jumps.",
+        "NSMotionUsageDescription": "Measures jump airtime and reads headphone motion during the optional Boot Sensor test.",
         "NSSupportsLiveActivities": true,
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -94,7 +94,7 @@
           "locationWhenInUsePermission": "Tracks your runs and shows you to friends in the same ski day, also while the phone is locked. Only after you press Start.",
           "locationAlwaysPermission": false,
           "locationAlwaysAndWhenInUsePermission": false,
-          "motionUsagePermission": "Measures the airtime of your jumps.",
+          "motionUsagePermission": "Measures jump airtime and reads headphone motion during the optional Boot Sensor test.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }
