@@ -1,0 +1,62 @@
+import { useMemo, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Svg, { Circle, Line, Path } from 'react-native-svg'
+import type { Fix } from '@shared/types'
+import { clock, metres } from '../lib/format'
+import { T, tap, useC } from './parts'
+
+const H = 130, TOP = 10
+
+/** Altitude over the day for one person. Slide a finger along it to read values. */
+export function Profile({ trail, name }: { trail: Fix[]; name: string }) {
+  const c = useC()
+  const [width, setWidth] = useState(0)
+  const [touch, setTouch] = useState<number | null>(null)
+  const p = useMemo(() => {
+    const pts = trail.filter((f): f is Fix & { alt: number } => f.alt !== null)
+    if (pts.length < 2 || !width) return null
+    const t0 = pts[0]!.t, t1 = pts.at(-1)!.t
+    let lo = Infinity, hi = -Infinity
+    for (const f of pts) { lo = Math.min(lo, f.alt); hi = Math.max(hi, f.alt) }
+    const span = Math.max(50, hi - lo)
+    const x = (t: number) => ((t - t0) / (t1 - t0)) * width
+    const y = (a: number) => TOP + (1 - (a - lo) / span) * (H - TOP - 2)
+    return { pts, t0, t1, lo, hi, x, y, d: pts.map((f, i) => `${i ? 'L' : 'M'}${x(f.t).toFixed(1)} ${y(f.alt).toFixed(1)}`).join('') }
+  }, [trail, width])
+  const at = p && touch !== null ? p.pts[Math.min(touch, p.pts.length - 1)]! : null
+
+  function move(px: number) {
+    if (!p) return
+    const t = p.t0 + (Math.max(0, Math.min(width, px)) / width) * (p.t1 - p.t0)
+    let a = 0, b = p.pts.length - 1
+    while (b - a > 1) { const m = (a + b) >> 1; if (p.pts[m]!.t < t) a = m; else b = m }
+    const best = t - p.pts[a]!.t < p.pts[b]!.t - t ? a : b
+    setTouch(best)
+  }
+  const pan = Gesture.Pan().runOnJS(true).activeOffsetX([-6, 6]).failOffsetY([-12, 12])
+    .onStart((e) => { tap(); move(e.x) }).onUpdate((e) => move(e.x)).onFinalize(() => setTouch(null))
+
+  if (trail.length < 2) return null
+  return (
+    <View style={styles.box}>
+      <View style={styles.line}>
+        <T kind="note" dim>Altitude, {name}</T>
+        {p && (at ? <T kind="note"><T kind="note" style={styles.strong}>{metres(at.alt)} m</T> at {clock(at.t)}</T> : <T kind="note" dim>{metres(p.lo)} to {metres(p.hi)} m</T>)}
+      </View>
+      <GestureDetector gesture={pan}>
+        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: H }} accessible accessibilityRole="image"
+          accessibilityLabel={p ? `Altitude from ${clock(p.t0)} to ${clock(p.t1)}, between ${metres(p.lo)} and ${metres(p.hi)} metres` : 'Altitude'}>
+          {p && <Svg width={width} height={H}>
+            <Path d={`${p.d}L${width} ${H}L0 ${H}Z`} fill={c.fill} />
+            <Path d={p.d} fill="none" stroke={c.chart} strokeWidth={2} strokeLinejoin="round" />
+            {at && <Line x1={p.x(at.t)} x2={p.x(at.t)} y1={0} y2={H} stroke={c.accent} strokeWidth={2} />}
+            {at && <Circle cx={p.x(at.t)} cy={p.y(at.alt)} r={5} fill={c.accent} stroke={c.bg} strokeWidth={2} />}
+          </Svg>}
+        </View>
+      </GestureDetector>
+      {p && <View style={styles.line}><T kind="note" dim>{clock(p.t0)}</T><T kind="note" dim>{clock(p.t1)}</T></View>}
+    </View>
+  )
+}
+const styles = StyleSheet.create({ box: { gap: 6, paddingHorizontal: 16 }, line: { flexDirection: 'row', justifyContent: 'space-between' }, strong: { fontWeight: '600' } })
