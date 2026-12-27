@@ -1,0 +1,18 @@
+export const kmh = (ms: number) => Math.round(ms * 3.6)
+export const km = (m: number) => (m / 1000).toFixed(m < 100_000 ? 1 : 0)
+export const metres = (m: number) => Math.round(m).toLocaleString('en')
+export const minutes = (s: number) => {
+  const m = Math.round(s / 60)
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+}
+export const runs = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
+export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+export const date = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+export const ago = (t: number) => {
+  const s = Math.max(0, (Date.now() - t) / 1000)
+  return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : clock(t)
+}
+export const initials = (name: string) => {
+  const parts = name.split(/[ ._-]+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? parts[0]?.[1] ?? '')).toUpperCase()
+}

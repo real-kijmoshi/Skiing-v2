@@ -1,0 +1,2 @@
+{ "name": "Skiing", "short_name": "Skiing", "start_url": "/", "display": "standalone", "background_color": "#10241f", "theme_color": "#10241f",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }] }
