@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutUp } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Day, Difficulty, Fix, Resort, Run } from '@shared/types'
 import { account } from '../../lib/account'
 import { get, post } from '../../lib/api'
-import { clock, date, hours, initials, km, kmh, metres, runs } from '../../lib/format'
+import { clock, date, hours, initials, km, kmh, metres, runs, spoken } from '../../lib/format'
+import { feel } from '../../lib/haptics'
+import { FROM_ZERMATT, matterhorn } from '../../lib/home'
 import { lightAt } from '../../lib/light'
 import { radio } from '../../lib/radio'
 import { recorder } from '../../lib/recorder'
@@ -23,7 +25,7 @@ import { Avatar, Button, Floating, FloatingButton, Group, Icon, Message, Row, St
 import { Sign } from '../../ui/Sign'
 import { SkiMap } from '../../ui/SkiMap'
 import { TalkButton } from '../../ui/TalkButton'
-import { colorsIn, Lit } from '../../ui/theme'
+import { colorsIn, EDGE, Lit } from '../../ui/theme'
 import { Timeline } from '../../ui/Timeline'
 
 type Tab = 'runs' | 'friends'
@@ -75,6 +77,7 @@ export default function DayScreen() {
   const [busy, setBusy] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const [cursor, setCursor] = useState<Fix | null>(null)
+  const [playing, setPlaying] = useState(false)
   const [broken, setBroken] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [now, tick] = useState(Date.now)
@@ -101,7 +104,9 @@ export default function DayScreen() {
   const light = useMemo(() => lightAt(moment, last?.lat ?? 46, last?.lon ?? 7.7), [moment, last?.lat])
   const c = useMemo(() => colorsIn(light), [light])
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
-  const show = (leg: string) => { setFocus(leg); page.current?.scrollTo({ y: 0, animated: true }) }
+  const show = (leg: string | null) => { setPlaying(false); setFocus(leg); page.current?.scrollTo({ y: 0, animated: true }) }
+  const skiedLegs = legs.filter((l) => l.kind === 'run'), place_ = skiedLegs.findIndex((l) => l.id === focus)
+  const hop = (by: 1 | -1) => { const next = skiedLegs[place_ + by]; if (next) { feel.drop(); setPlaying(false); setFocus(next.id) } }
 
   if (!day || !person) {
     return (
@@ -123,11 +128,11 @@ export default function DayScreen() {
   const problem = rec.error ?? talk.error
   const notice = problem ?? (tracking && rec.offline ? 'No signal. Your track is saved and uploads later.' : null) ?? (!connected && !day.endedAt ? 'Reconnecting to your friends…' : null)
   const s = person.stats
-  const down = cursor ? fallen(legs, cursor) : one?.run ? one.run.vertical : s.vertical
+  const down = cursor ? fallen(one ? [one] : legs, cursor) : one?.run ? one.run.vertical : s.vertical
   const place = one && names.get(one.id)
   // Without elevation the ordinary map takes over.
-  const flat = plain || broken || terrain === null
-  const tall = Math.round(height * 0.64), clear = inset.top + 66
+  const flat = skied && (plain || broken || terrain === null)
+  const tall = Math.round(height * (height < 700 ? 0.56 : 0.6)), clear = inset.top + 66
 
   return (
     <Lit value={c}><View style={[styles.fill, { backgroundColor: c.bg }]}>
@@ -138,29 +143,39 @@ export default function DayScreen() {
             <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite scene={person.id} inset={{ top: clear, bottom: 20 }} onSelect={select} />
           </View>
         ) : (
-          <Mountain width={width} height={tall} terrain={terrain} light={light} figure={metres(down)} label={`${metres(down)} metres down`} legs={legs} places={names} resort={resort} members={day.endedAt ? undefined : day.members} meId={me} talkers={talk.talkers}
-            focus={focus} cursor={cursor} scene={person.id} top={clear} bottom={56} onSelect={select} onFocus={show} onFail={() => setBroken(true)} />
+          <Mountain width={width} height={tall} terrain={skied ? terrain : matterhorn()} from={skied ? undefined : FROM_ZERMATT} light={light} figure={down} label={`${spoken(down)} metres down`} legs={skied ? legs : NO_LEGS} places={names} resort={resort} members={day.endedAt || !skied ? undefined : day.members} meId={me} talkers={talk.talkers}
+            focus={focus} cursor={cursor} scene={!skied ? 'home' : person.id === me ? `day${id}` : `day${id}-${person.id}`} top={inset.top + 60} bottom={64} onSelect={select} onFocus={show} onFail={() => setBroken(true)} />
         )}
         <View style={styles.page}>
-          {one?.run ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to the whole day" onPress={() => { tap(); setFocus(null) }} style={styles.title}>
-              <Sign size={60} label={place?.sign ?? (place ? place.name[0]! : String(one.run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} />
-              <View style={styles.grow}><T kind="title" numberOfLines={1}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small">{clock(one.startedAt)}, {flat ? `${metres(one.run.vertical)} metres down` : `${km(one.run.distance)} km`}, {kmh(one.run.maxSpeed)} km/h at the fastest</T></View>
-              <Icon name={{ ios: 'xmark', android: 'close' }} size={22} />
-            </Pressable>
-          ) : (
-            <View><T kind="title" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">{day.name}</T><T kind="small" numberOfLines={1}>{[person.id !== me && person.username, `${flat ? `${metres(s.vertical)} ` : ''}metres down in ${runs(s.runs)}`, `${kmh(s.maxSpeed)} km/h at the fastest`].filter(Boolean).join(', ')}</T></View>
-          )}
+          <View style={styles.title}>
+            <Animated.View key={cursor ? 'at' : focus ?? 'day'} entering={FadeIn.duration(180)} exiting={FadeOut.duration(80)} style={[styles.grow, styles.row]}>
+              {cursor ? <Now at={cursor} leg={legs.find((l) => cursor.t >= l.startedAt && cursor.t <= l.endedAt)} names={names} /> : one?.run ? <>
+                <Sign size={56} label={place?.sign ?? (place ? place.name[0]! : String(one.run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} />
+                <View style={styles.grow}><T kind="title" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small" numberOfLines={1}>{clock(one.startedAt)}, {flat ? `${metres(one.run.vertical)} m down` : `${km(one.run.distance)} km`}, up to {kmh(one.run.maxSpeed)} km/h</T></View>
+              </> : <View style={styles.grow}><T kind="title" numberOfLines={day.name.length > 26 ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">{day.name}</T><T kind="small" numberOfLines={1}>{s.runs ? [person.id !== me && person.username, `${flat ? `${metres(s.vertical)} ` : ''}metres down`, runs(s.runs), `up to ${kmh(s.maxSpeed)} km/h`].filter(Boolean).join(', ') : day.endedAt ? 'No runs that day' : 'No runs yet'}</T></View>}
+            </Animated.View>
+            {!cursor && one && <Pressable accessibilityRole="button" accessibilityLabel="Back to the whole day" hitSlop={6} onPress={() => { tap(); show(null) }} style={styles.round}><Icon name={{ ios: 'xmark', android: 'close' }} size={22} /></Pressable>}
+          </View>
           {notice && (
             <Pressable disabled={!problem} accessibilityRole={problem ? 'button' : undefined} accessibilityHint={problem ? 'Opens Settings' : undefined} onPress={() => void Linking.openSettings()}>
               <T kind="small" accessibilityLiveRegion="polite" color={problem ? c.red : c.dim}>{notice}</T>
             </Pressable>
           )}
-          {legs.length > 0 && <Descent legs={legs} places={names} onCursor={setCursor} />}
+          {skiedLegs.length > 0 && <View style={styles.chart}>
+            <Descent legs={legs} places={names} focus={one ? focus : null} playing={playing} onCursor={setCursor} onFocus={(leg) => { setPlaying(false); setFocus(leg) }} onEnd={() => setPlaying(false)} />
+            <View style={styles.tools}>
+              <Tool icon={playing ? { ios: 'pause.fill', android: 'pause' } : { ios: 'play.fill', android: 'play_arrow' }} title={playing ? 'Pause' : 'Relive it'} label={playing ? 'Pause the replay' : one ? 'Replay this run on the mountain' : 'Replay the day on the mountain'} onPress={() => setPlaying(!playing)} />
+              {one ? <View style={styles.hops}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Run before" disabled={place_ < 1} onPress={() => hop(-1)} style={[styles.round, place_ < 1 && styles.off]}><Icon name={{ ios: 'chevron.left', android: 'chevron_left' }} size={22} /></Pressable>
+                <T kind="strong" style={styles.of}>{place_ + 1} of {skiedLegs.length}</T>
+                <Pressable accessibilityRole="button" accessibilityLabel="Next run" disabled={place_ >= skiedLegs.length - 1} onPress={() => hop(1)} style={[styles.round, place_ >= skiedLegs.length - 1 && styles.off]}><Icon name={{ ios: 'chevron.right', android: 'chevron_right' }} size={22} /></Pressable>
+              </View> : person.id === me && !tracking && <Tool icon={{ ios: 'book.fill', android: 'auto_stories' }} title="Your day in short" label="Your day in short" onPress={() => router.push(`/summary/${id}`)} />}
+            </View>
+          </View>}
           <Words<Tab> options={[['runs', 'Pistes'], ['friends', day.members.length > 1 ? `Friends ${day.members.length - 1}` : 'Friends']]} value={tab} onChange={setTab} />
           {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={(m) => { select(m); page.current?.scrollTo({ y: 0, animated: true }) }} /> : <>
-            {legs.length ? <Timeline legs={legs} places={names} onFocus={show} /> : <Message>No runs yet. A run counts once you've dropped 30 m.</Message>}
-            {legs.length > 0 && <Stats items={[['Distance', km(s.distance), 'km'], ['Skiing', ...hours(s.skiTime)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined]]} />}
+            {legs.length ? <Timeline legs={legs} places={names} focus={focus} onFocus={show} /> : <Message>{day.endedAt ? 'No runs on this day. That happens, and the day still counts.' : 'No runs yet. A run counts once you have dropped 30 metres.'}</Message>}
+            {skiedLegs.length > 0 && <Stats items={[['Distance', km(s.distance), 'km'], ['Skiing', ...hours(s.skiTime)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined]]} />}
             {resort && resort.pistes.length > 0 && <ResortCard resort={resort} names={names} />}
             <Button kind="tinted" icon={{ ios: 'headphones', android: 'headphones' }} title="Ask your coach" onPress={() => router.push('/coach')} />
           </>}
@@ -170,7 +185,7 @@ export default function DayScreen() {
         <Round icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back to your days" solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={back} />
         <View pointerEvents="none" style={styles.grow}>{scrolled ? <T kind="heading" numberOfLines={1}>{day.name}</T> : !flat && <><T kind="strong" color={light.onSky} numberOfLines={1}>{day.location ?? 'On the mountain'}</T><T kind="small" color={light.onSky}>{cursor ? clock(cursor.t) : `${date(day.startedAt)}${last ? `, ${clock(moment)}` : ''}`}</T></>}</View>
         {!day.endedAt && <Round icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={invite} />}
-        {terrain !== null && !broken && <Round icon={{ ios: plain ? 'mountain.2.fill' : 'globe.europe.africa.fill', android: plain ? 'landscape' : 'map' }} label={plain ? 'Show the mountain' : 'Show the map'} solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={() => settings.change({ flat: !plain })} />}
+        {skied && terrain !== null && !broken && <Round icon={{ ios: plain ? 'mountain.2.fill' : 'globe.europe.africa.fill', android: plain ? 'landscape' : 'map' }} label={plain ? 'Show the mountain' : 'Show the map'} solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={() => settings.change({ flat: !plain })} />}
       </View>
       {(speaking.length > 0 || news) && (
         <Animated.View entering={FadeInUp.duration(200)} exiting={FadeOutUp.duration(150)} pointerEvents="none" style={[styles.news, { top: inset.top + 58 }]}>
@@ -189,6 +204,17 @@ export default function DayScreen() {
     </View></Lit>
   )
 }
+/** Where the replay is, in the place of the title. */
+function Now({ at, leg, names }: { at: Fix; leg?: Leg; names: Map<string, Place> }) {
+  const run = leg?.kind === 'run'
+  return <>
+    <View style={styles.grow}><T kind="title" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{leg ? names.get(leg.id)?.name ?? (run ? `Run ${leg.run!.n}` : leg.kind === 'lift' ? 'Lift' : 'Break') : 'Break'}</T><T kind="small" style={styles.tabular}>{clock(at.t)}, {metres(at.alt ?? 0)} metres high</T></View>
+    {run && <View style={styles.speed}><T kind="number" style={styles.tabular}>{kmh(at.speed ?? 0)}</T><T kind="note" dim>km/h</T></View>}
+  </>
+}
+function Tool({ icon, title, label, onPress }: { icon: React.ComponentProps<typeof Icon>['name']; title: string; label: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={{ left: 8, right: 8 }} onPress={() => { tap(); onPress() }} style={({ pressed }) => [styles.tool, pressed && styles.off]}><Icon name={icon} size={18} color="#f23a0f" /><T kind="strong">{title}</T></Pressable>
+}
 /** A button on the sky. Over a map it needs something to stand on. */
 function Round({ solid, color, ...b }: { solid: boolean; color: string } & Parameters<typeof FloatingButton>[0]) {
   if (solid) return <FloatingButton {...b} />
@@ -201,7 +227,7 @@ function Friends({ day, me, selected, talkers, onSelect }: { day: Day; me: numbe
   function end() {
     Alert.alert('End this ski day?', 'It ends for everyone and tracking stops.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'End the day', style: 'destructive', onPress: () => { post(`/days/${day.id}/end`).then(() => session.reconnect(), (e: Error) => Alert.alert('Could not end the day', e.message)) } },
+      { text: 'End the day', style: 'destructive', onPress: () => { post(`/days/${day.id}/end`).then(() => { session.reconnect(); feel.done(); router.push(`/summary/${day.id}`) }, (e: Error) => Alert.alert('Could not end the day', e.message)) } },
     ])
   }
   return <>
@@ -244,9 +270,10 @@ function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Plac
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 }, grow: { flex: 1 }, loading: { flex: 1, justifyContent: 'center' }, page: { paddingHorizontal: 24, gap: 24, marginTop: -28 }, title: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  fill: { flex: 1 }, grow: { flex: 1 }, loading: { flex: 1, justifyContent: 'center' }, page: { paddingHorizontal: EDGE, gap: 24, marginTop: -34 }, title: { flexDirection: 'row', alignItems: 'center', minHeight: 66 }, row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  chart: { gap: 6 }, tools: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tool: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }, hops: { flexDirection: 'row', alignItems: 'center', marginRight: -10 }, of: { minWidth: 64, textAlign: 'center' }, off: { opacity: 0.35 }, speed: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
   top: { position: 'absolute', left: 0, right: 0, top: 0, paddingLeft: 10, paddingRight: 12, paddingBottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }, round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 13 }, newsText: { flexShrink: 1 },
-  controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 10 }, control: { flex: 1 },
+  controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: EDGE, paddingTop: 10 }, control: { flex: 1 },
   resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 20, paddingVertical: 6 }, sign: { alignItems: 'center', gap: 4 },
 })

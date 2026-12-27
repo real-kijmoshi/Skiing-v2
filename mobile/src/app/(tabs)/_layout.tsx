@@ -22,7 +22,7 @@ export default function Bar() {
       <TabList style={styles.hidden}>
         <TabTrigger name="days" href="/" /><TabTrigger name="friends" href="/friends" /><TabTrigger name="you" href="/you" />
       </TabList>
-      <View accessibilityRole="tablist" style={[styles.bar, { backgroundColor: c.bg, paddingBottom: inset.bottom + 8 }]}>
+      <View pointerEvents="box-none" accessibilityRole="tablist" style={[styles.bar, { backgroundColor: home ? 'transparent' : c.bg, paddingBottom: inset.bottom + 8 }]}>
         <TabTrigger name="days" asChild><Word c={c}>Days</Word></TabTrigger>
         <TabTrigger name="friends" asChild><Word c={c}>Friends</Word></TabTrigger>
         <TabTrigger name="you" asChild><Word c={c}>You</Word></TabTrigger>
@@ -43,7 +43,7 @@ function Word({ children, isFocused, c, ...rest }: { children: string; isFocused
   )
 }
 const styles = StyleSheet.create({
-  hidden: { display: 'none' }, bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24, paddingTop: 6, flexDirection: 'row', alignItems: 'center', gap: 22 },
+  hidden: { display: 'none' }, bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24, paddingTop: 6, flexDirection: 'row', alignItems: 'center', columnGap: 16 },
   word: { minHeight: 44, justifyContent: 'center' }, mark: { height: 4 },
   start: { marginLeft: 'auto', width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' }, startText: { fontFamily: FONT.sign, fontSize: 30, lineHeight: 34, color: '#ffffff' }, speed: { fontSize: 44, lineHeight: 48 },
 })

@@ -160,9 +160,9 @@ export class Store {
         const r = advance(track, fix)
         if (r.finished) { this.saveRun(dayId, userId, r.finished); finished.push(r.finished) }
         if (!r.accepted) continue
-        insert.run(dayId, userId, fix.t, fix.lat, fix.lon, fix.alt, fix.speed)
-        if (fix.alt !== null) altitude = Math.max(altitude ?? -Infinity, fix.alt)
-        last = fix
+        insert.run(dayId, userId, fix.t, fix.lat, fix.lon, r.alt, fix.speed)
+        if (r.alt !== null) altitude = Math.max(altitude ?? -Infinity, r.alt)
+        last = r.alt === fix.alt ? fix : { ...fix, alt: track.sure?.alt ?? null }
         accepted++
       }
       if (day.ended_at) { // late upload from a phone that was out of signal

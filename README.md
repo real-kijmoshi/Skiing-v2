@@ -4,7 +4,9 @@ A ski day app for you and your friends: a native app for iPhone and Android, plu
 The apps need the server below, which you host yourself.
 
 - **Your metres behind your mountain**: in the phone apps each day is the real terrain in 3D, lit by the sun as it stood on your last run, with the metres you skied behind the ridge
-- **Relive it**: slide along the day and the sun, your line and the metres follow
+- **Relive it**: slide along the day and the sun, your line and the metres follow. Open one run to see its real slope and where you were fastest
+- **Your day in short**: when you stop, the day is told in a few pages: how far down, how fast, the longest run, and how it compares with your own earlier days
+- **Made for gloves**: big figures while you ski, and you hold the button to stop, so a sleeve can't end your day
 - **Live map**: see where everyone is, how far away and in which direction, with the real pistes
 - **Run tracking**: runs, vertical, distance, average and top speed. Lift rides are left out
 - **Jumps**: airtime from the phone's motion sensor
@@ -102,6 +104,7 @@ their account and data in the app.
 - The walkie-talkie and live map need mobile data.
 - A web page can't control Spotify. It can play next to this app, but some phones pause it during messages.
 - Runs are counted from GPS altitude, so a phone that reports no altitude gets a map trail but no runs.
+  Sudden altitude jumps, which phones report now and then, are ignored.
 
 ## How it fits together
 

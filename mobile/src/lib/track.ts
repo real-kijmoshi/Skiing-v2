@@ -53,15 +53,23 @@ export function useTerrain(dayId: number, ready: boolean): Terrain | null | unde
     let stale = false
     getBytes(`/days/${dayId}/terrain`).then((bytes) => {
       const data = bytes && unpack(bytes)
-      if (data) {
-        mountains.set(key, data)
-        if (mountains.size > 8) mountains.delete(mountains.keys().next().value!)
-      }
+      if (data) keep(key, data)
       if (!stale) setState({ key, data })
     }, () => { if (!stale) setState({ key, data: null }) })
     return () => { stale = true }
   }, [key, ready])
   return mountains.get(key) ?? (state?.key === key ? state.data : undefined)
+}
+
+/** Gets a day ready before it is shown. */
+export function preload(day: DaySummary) {
+  const me = account.login?.id ?? 0, key = `${account.login?.server}:${day.id}`, mine = `${account.login?.server}:${me}:${day.id}`
+  if (day.endedAt && !finished.has(mine)) get<{ trail: Fix[]; runs: Run[] }>(`/days/${day.id}/members/${me}`).then((d) => { finished.set(mine, timeline(d.trail, d.runs)) }, () => {})
+  if (!mountains.has(key)) getBytes(`/days/${day.id}/terrain`).then((b) => { if (b) keep(key, unpack(b)) }, () => {})
+}
+function keep(key: string, data: Terrain) {
+  mountains.set(key, data)
+  if (mountains.size > 8) mountains.delete(mountains.keys().next().value!)
 }
 
 export interface Place { /** The number on the sign, if it has one. */ sign: string | null; name: string; difficulty: Difficulty | null; all: string[] }

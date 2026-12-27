@@ -1,7 +1,9 @@
 import { Alert } from 'react-native'
+import { router } from 'expo-router'
 import { COACHES } from '@shared/coaches'
 import type { Day, DaySummary } from '@shared/types'
 import { post } from './api'
+import { feel } from './haptics'
 import { recorder } from './recorder'
 import { session } from './session'
 import { settings } from './settings'
@@ -20,9 +22,18 @@ export async function startSkiing(open: DaySummary | undefined) {
   const day = open ?? await post<Day>('/days', { name: new Date().toLocaleDateString('en', { weekday: 'long' }), location: '' })
   return startTracking(day)
 }
+/** Stops, then shows what the day was. */
+export async function stopTracking() {
+  const id = recorder.state.day?.dayId
+  if (!id) return
+  voice.say('Tracking stopped.', { now: true })
+  // Without signal the upload waits, but you don't have to.
+  await Promise.race([recorder.stop(), new Promise((r) => setTimeout(r, 2500))])
+  feel.done()
+  router.replace(`/summary/${id}`)
+}
 export function confirmStop() {
   Alert.alert('Stop tracking?', 'Friends will no longer see you move.', [
-    { text: 'Keep going', style: 'cancel' },
-    { text: 'Stop', style: 'destructive', onPress: () => { void recorder.stop(); voice.say('Tracking stopped.', { now: true }) } },
+    { text: 'Keep going', style: 'cancel' }, { text: 'Stop', style: 'destructive', onPress: () => void stopTracking() },
   ])
 }

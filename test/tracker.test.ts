@@ -24,7 +24,8 @@ describe('tracker', () => {
     const runs = track(simulate(start, [lift, run, lift, run]))
     expect(runs).toHaveLength(2)
     for (const r of runs) {
-      expect(r.vertical).toBeCloseTo(500, -1)
+      // The corners here are sharper than on any piste, and the median rounds them off a little.
+      expect(Math.abs(r.vertical - 500)).toBeLessThan(15)
       expect(r.distance).toBeGreaterThan(2350)
       expect(r.distance).toBeLessThan(2550)
       expect(r.maxSpeed).toBe(15)
@@ -49,6 +50,15 @@ describe('tracker', () => {
     const r = track([...fixes, ...fixes])
     expect(r).toHaveLength(1)
     expect(r[0]!.distance).toBeCloseTo(clean.distance, 3)
+  })
+  it('makes no runs out of altitude spikes', () => {
+    // Taken from real recordings: for a second or two the phone is 30 to 90 m off.
+    const fixes = simulate(start, [lift, run, lift, run])
+    const clean = track(fixes)
+    for (const [i, by] of [[40, -87], [41, 64], [90, 33], [170, -45], [230, 35], [231, 31], [300, 110]] as const) fixes[i] = { ...fixes[i]!, alt: fixes[i]!.alt! + by }
+    const spiky = track(fixes)
+    expect(spiky).toHaveLength(2)
+    spiky.forEach((r, i) => expect(Math.abs(r.vertical - clean[i]!.vertical)).toBeLessThan(15))
   })
   it('adds nothing while standing still', () => {
     const still = Array.from({ length: 600 }, (_, i): Fix => ({

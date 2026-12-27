@@ -51,6 +51,12 @@ export function timeline(trail: Fix[], runs: Run[]): Leg[] {
   return legs
 }
 
+/** Altitude without the blips of a second or two, for drawing. */
+export function calm(points: Fix[]): Fix[] {
+  const known = points.filter((p) => p.alt !== null)
+  return known.map((p, i) => ({ ...p, alt: known.slice(Math.max(0, i - 2), i + 3).map((q) => q.alt!).sort((a, b) => a - b)[Math.min(2, (Math.min(known.length, i + 3) - Math.max(0, i - 2)) >> 1)]! }))
+}
+
 /** Seasons run from July to June. */
 export function seasonOf(t: number) {
   const d = new Date(t), y = d.getFullYear() - (d.getMonth() < 6 ? 1 : 0)

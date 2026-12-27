@@ -5,13 +5,13 @@ import { outbox } from '../lib/outbox'
 import { recorder } from '../lib/recorder'
 import { session } from '../lib/session'
 import { voice } from '../lib/voice'
-import { FormSheet } from '../ui/FormSheet'
+import { FormSheet } from '../ui/Sheet'
 import { Field, Group, T } from '../ui/parts'
 
 export default function Delete() {
   const [password, setPassword] = useState('')
   return (
-    <FormSheet action="Delete my account" danger disabled={!password} onSubmit={async () => {
+    <FormSheet title="Delete account" action="Delete my account" danger disabled={!password} onSubmit={async () => {
       const { id } = account.login!
       await post('/me/delete', { password })
       outbox.forget(id)

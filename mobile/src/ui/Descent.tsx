@@ -1,97 +1,152 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
-import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg'
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
+import Svg, { Circle, ClipPath, Defs, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
+import { distance } from '@shared/geo'
 import type { Fix } from '@shared/types'
-import { clock, kmh, metres } from '../lib/format'
-import type { Leg } from '../lib/timeline'
+import { kmh, metres } from '../lib/format'
+import { feel } from '../lib/haptics'
+import { calm, type Leg } from '../lib/timeline'
 import type { Place } from '../lib/track'
-import { PISTE_COLORS } from './map-types'
-import { Icon, T, tap, useC } from './parts'
-import { FONT } from './theme'
+import { PISTE_COLORS, SIGNAL } from './map-types'
+import { useC } from './parts'
+import { EDGE, FONT } from './theme'
 
-const H = 176, TOP = 14, LEFT = 42, WIDE = { run: 1, lift: 0.6, break: 0.25 }
+const H = 190, TOP = 12, FOOT = 10, LEFT = EDGE + 40
+const WIDE = { run: 1, lift: 0.55, break: 0.3 }
 const NAMED = { green: 'Green', blue: 'Blue', red: 'Red', black: 'Black', freeride: 'Freeride', unknown: 'Unmarked' }
+/** `far` is how much of the way was behind you at each point. Only for one run alone. */
+interface Part { far: number[] | null; leg: Leg; from: number; w: number; pts: Fix[]; top: number; low: number }
 
-/** The day as falls: down the page is down the mountain, at true height. Slide along it and the sun, your line and the metres follow. */
-export function Descent({ legs, places, onCursor }: { legs: Leg[]; places: Map<string, Place>; onCursor: (at: Fix | null) => void }) {
+function along(pts: Fix[]) {
+  let sum = 0
+  const far = pts.map((p, i) => (sum += i ? distance(pts[i - 1]!, p) : 0))
+  return far.map((f) => f / Math.max(1, sum))
+}
+/** The time at a place along the chart, from 0 to 1. */
+function timeAt(p: Part, k: number) {
+  const a = p.pts[0]!.t, b = p.pts.at(-1)!.t
+  if (!p.far) return a + k * (b - a)
+  const i = Math.max(1, p.far.findIndex((f) => f >= k)), f0 = p.far[i - 1]!, f1 = p.far[i]!
+  return p.pts[i - 1]!.t + (f1 > f0 ? Math.min(1, (k - f0) / (f1 - f0)) : 0) * (p.pts[i]!.t - p.pts[i - 1]!.t)
+}
+/** A moment between two recorded points, so a replay moves instead of jumping. */
+function between(pts: Fix[], t: number): Fix {
+  let a = 0, b = pts.length - 1
+  while (b - a > 1) { const m = (a + b) >> 1; if (pts[m]!.t <= t) a = m; else b = m }
+  const p = pts[a]!, q = pts[b]!, k = q.t > p.t ? Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t))) : 0, f = (x: number, y: number) => x + (y - x) * k
+  return { ...p, t: f(p.t, q.t), lat: f(p.lat, q.lat), lon: f(p.lon, q.lon), alt: f(p.alt!, q.alt!), speed: f(p.speed ?? 0, q.speed ?? 0) }
+}
+
+/**
+ * Every run hangs at its true height, from where you started to where you stopped, with the lifts between them.
+ * Slide along it and the mountain above follows. Tap a run to go there. One run alone opens up into its own slope.
+ */
+export function Descent({ legs, places, focus, playing, onCursor, onFocus, onEnd }: {
+  legs: Leg[]; places: Map<string, Place>; focus: string | null; playing: boolean
+  onCursor: (at: Fix | null) => void; onFocus: (leg: string | null) => void; onEnd: () => void
+}) {
   const c = useC()
   const [width, setWidth] = useState(0)
-  const [at, setAt] = useState<Fix | null>(null)
-  const [playing, setPlaying] = useState(false)
+  const [at, setAt] = useState<{ fix: Fix; x: number; leg: string } | null>(null)
   const place = useRef(0)
+  const under = useRef<string | null>(null)
+  const right = width - EDGE
   const d = useMemo(() => {
-    const all = legs.flatMap((l) => l.points).filter((p) => p.alt !== null)
-    if (all.length < 2 || !width) return null
+    const some = legs.filter((l) => !focus || l.id === focus).map((leg) => ({ leg, pts: calm(leg.points) })).filter((l) => l.pts.length > 1)
+    if (!some.length || !width) return null
     let lo = Infinity, hi = -Infinity
-    for (const p of all) { lo = Math.min(lo, p.alt!); hi = Math.max(hi, p.alt!) }
-    const y = (a: number) => TOP + ((hi - a) / Math.max(100, hi - lo)) * (H - TOP - 6)
-    const unit = (width - LEFT) / legs.reduce((a, l) => a + WIDE[l.kind], 0)
+    for (const { pts } of some) for (const p of pts) { lo = Math.min(lo, p.alt!); hi = Math.max(hi, p.alt!) }
+    const y = (a: number) => TOP + ((hi - a) / Math.max(80, hi - lo)) * (H - TOP - FOOT)
+    const unit = (right - LEFT) / some.reduce((a, l) => a + WIDE[l.leg.kind], 0)
     let x = LEFT
-    const parts = legs.map((l) => {
-      const from = x, w = WIDE[l.kind] * unit, time = Math.max(1, l.endedAt - l.startedAt)
-      x += w
-      const pts = l.points.filter((p) => p.alt !== null)
-      const px = (p: Fix) => from + ((p.t - l.startedAt) / time) * w
-      const few = pts.filter((_, i) => i % Math.max(1, Math.floor(pts.length / 40)) === 0 || i === pts.length - 1)
-      let path = ''
-      if (l.kind === 'run') {
-        // Thick where you were fast.
-        const half = (p: Fix) => 1.2 + Math.min(1, (p.speed ?? 0) / 20) * Math.min(5, unit * 0.22)
-        path = few.map((p, i) => `${i ? 'L' : 'M'}${(px(p) - half(p)).toFixed(1)} ${y(p.alt!).toFixed(1)}`).join('') + [...few].reverse().map((p) => `L${(px(p) + half(p)).toFixed(1)} ${y(p.alt!).toFixed(1)}`).join('') + 'Z'
-      } else path = few.map((p, i) => `${i ? 'L' : 'M'}${px(p).toFixed(1)} ${y(p.alt!).toFixed(1)}`).join('')
-      return { leg: l, from, w, path, pts, px }
-    })
-    const step = [100, 200, 500, 1000].find((s) => (hi - lo) / s < 5) ?? 2000
+    const parts = some.map<Part>(({ leg, pts }) => { const from = x, w = WIDE[leg.kind] * unit; x += w; return { far: focus ? along(pts) : null, leg, from, w, pts, top: Math.max(...pts.map((p) => p.alt!)), low: Math.min(...pts.map((p) => p.alt!)) } })
+    const step = [20, 50, 100, 200, 500, 1000].find((s) => Math.max(80, hi - lo) / s < 5) ?? 2000
     const rules: number[] = []
     for (let a = Math.ceil(lo / step) * step; a <= hi; a += step) rules.push(a)
-    return { y, parts, rules }
-  }, [legs, width])
+    return { y, parts, rules, bar: Math.max(2.5, Math.min(18, unit * 0.66)) }
+  }, [legs, focus, width])
+  // The slope of one run: thick where you were fast, over the ground it fell through.
+  const slope = useMemo(() => {
+    const p = focus && d?.parts[0]
+    if (!p) return null
+    const n = Math.max(12, Math.min(110, p.pts.length))
+    const few = Array.from({ length: n }, (_, i) => { const f = between(p.pts, timeAt(p, i / (n - 1))); return { x: p.from + (i / (n - 1)) * p.w, y: d.y(f.alt!), v: f.speed ?? 0 } })
+    const v = few.map((_, i) => { let s = 0, k = 0; for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) { s += few[j]!.v; k++ } return s / k })
+    const half = v.map((s) => 1.5 + Math.min(1, s / 24) * 5.5)
+    const go = (q: { x: number; y: number }, i: number, dy: number) => `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${(q.y + dy).toFixed(1)}`
+    const raw = few.map((q) => q.v), top = raw.indexOf(Math.max(...raw)), peak = few[top]!
+    return {
+      peak: { x: peak.x, y: peak.y, v: p.leg.run?.maxSpeed ?? v[top]!, text: peak.x > right - 90 ? { x: right, y: Math.min(...few.filter((q) => q.x > right - 86).map((q) => q.y)) - 14, end: true } : { x: peak.x + 14, y: peak.y - 8, end: false } },
+      line: few.map((q, i) => go(q, i, -half[i]!)).join('') + few.map((q, i) => ({ q, i })).reverse().map(({ q, i }) => go(q, 1, half[i]!)).join('') + 'Z',
+      ground: few.map((q, i) => go(q, i, 0)).join('') + `L${few.at(-1)!.x} ${H}L${few[0]!.x} ${H}Z`,
+    }
+  }, [d, focus])
 
   function seek(px: number) {
     if (!d) return
-    place.current = Math.max(LEFT, Math.min(width - 0.01, px))
-    const part = d.parts.find((p) => place.current < p.from + p.w && p.pts.length) ?? d.parts.at(-1)!
-    const t = part.leg.startedAt + ((place.current - part.from) / part.w) * (part.leg.endedAt - part.leg.startedAt)
-    setAt(part.pts.find((p) => p.t >= t) ?? part.pts.at(-1) ?? null)
+    place.current = Math.max(LEFT, Math.min(right - 0.01, px))
+    const part = d.parts.find((p) => place.current < p.from + p.w) ?? d.parts.at(-1)!
+    const fix = between(part.pts, timeAt(part, (place.current - part.from) / part.w))
+    if (under.current !== part.leg.id) { if (part.leg.kind === 'run') feel.drop(); else if (under.current) feel.tick(); under.current = part.leg.id }
+    setAt({ fix, x: place.current, leg: part.leg.id })
+    onCursor(fix)
   }
-  useEffect(() => { onCursor(at) }, [at])
-  useEffect(() => () => onCursor(null), [])
+  function let_go() { under.current = null; setAt(null); onCursor(null) }
+  useEffect(() => { place.current = 0; let_go() }, [focus])
   useEffect(() => {
-    if (!playing) return
-    // The whole day in about 25 seconds.
-    const timer = setInterval(() => { if (place.current + width / 500 >= width) { setPlaying(false); setAt(null); place.current = LEFT } else seek(place.current + width / 500) }, 50)
-    return () => clearInterval(timer)
+    if (!playing || !d) return
+    // A day takes half a minute at most, a run eight seconds.
+    const ms = focus ? 8000 : Math.min(30_000, 6000 + d.parts.length * 900)
+    const from = place.current > LEFT && place.current < right - 2 ? place.current : LEFT
+    const began = Date.now() - ((from - LEFT) / (right - LEFT)) * ms
+    let id = 0, drawn = 0
+    const tick = () => {
+      const k = (Date.now() - began) / ms
+      // Thirty times a second is enough here. The camera moves on its own at full speed.
+      if (k < 1 && Date.now() - drawn < 30) { id = requestAnimationFrame(tick); return }
+      drawn = Date.now()
+      if (k >= 1) { place.current = 0; let_go(); feel.land(); onEnd(); return }
+      seek(LEFT + k * (right - LEFT))
+      id = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(id)
   }, [playing, d])
-  const pan = Gesture.Pan().runOnJS(true).activeOffsetX([-6, 6]).failOffsetY([-12, 12])
-    .onStart((e) => { tap(); setPlaying(false); seek(e.x) }).onUpdate((e) => seek(e.x)).onFinalize(() => setAt(null))
-  const part = at && d ? d.parts.find((p) => at.t >= p.leg.startedAt && at.t <= p.leg.endedAt && p.pts.length) : null
-  const x = part && at ? part.px(at) : 0
-  const spot = part ? places.get(part.leg.id) : null
 
+  const pan = Gesture.Pan().runOnJS(true).activeOffsetX([-5, 5]).failOffsetY([-12, 12]).onStart((e) => { onEnd(); seek(e.x) }).onUpdate((e) => seek(e.x)).onFinalize((_, ok) => { if (ok) { place.current = 0; let_go() } })
+  const press = Gesture.Tap().runOnJS(true).onEnd((e) => {
+    const near = d?.parts.filter((p) => p.leg.kind === 'run').reduce<Part | null>((a, p) => (!a || Math.abs(p.from + p.w / 2 - e.x) < Math.abs(a.from + a.w / 2 - e.x) ? p : a), null)
+    feel.tick()
+    onEnd()
+    onFocus(focus ? null : near?.leg.id ?? null)
+  })
+  const passed = (l: Leg) => !at || at.fix.t >= l.startedAt
   return (
-    <View style={styles.box}>
-      <View style={styles.head}>
-        <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause the replay' : 'Replay the day on the mountain'} hitSlop={8} onPress={() => { tap(); setPlaying(!playing) }} style={styles.play}>
-          <Icon name={playing ? { ios: 'pause.fill', android: 'pause' } : { ios: 'play.fill', android: 'play_arrow' }} size={20} color={c.accent} />
-          <T kind="strong">{playing ? 'Pause' : 'Relive it'}</T>
-        </Pressable>
-        <T kind="small" numberOfLines={1} style={styles.now}>{at ? [clock(at.t), spot?.name ?? (part?.leg.kind === 'lift' ? 'Lift' : part?.leg.kind === 'break' ? 'Break' : 'Run'), part?.leg.kind === 'run' && `${kmh(at.speed ?? 0)} km/h`].filter(Boolean).join(', ') : ''}</T>
+    <GestureDetector gesture={Gesture.Exclusive(pan, press)}>
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.box} accessible accessibilityRole="image"
+        accessibilityLabel={`Your runs in order: ${legs.filter((l) => l.kind === 'run').map((l) => `${places.get(l.id)?.name ?? `run ${l.run!.n}`}, ${NAMED[places.get(l.id)?.difficulty ?? 'unknown']}, ${metres(l.run!.vertical)} metres`).join('; ')}`}>
+        {d && <Animated.View key={focus ?? 'day'} entering={FadeIn.duration(260)} exiting={FadeOut.duration(140)} style={StyleSheet.absoluteFill}>
+          <Svg width={width} height={H}>
+            {d.rules.map((a) => <Line key={a} x1={LEFT - 8} x2={width} y1={d.y(a)} y2={d.y(a)} stroke={c.line} strokeWidth={1} />)}
+            {slope ? <>
+              <Defs><ClipPath id="done"><Rect x={0} y={0} width={at?.x ?? width} height={H} /></ClipPath></Defs>
+              <Path d={slope.ground} fill={c.fill} />
+              <Path d={slope.line} fill={c.text} opacity={0.22} />
+              <G clipPath="url(#done)"><Path d={slope.line} fill={SIGNAL} /></G>
+              {!at && <><Circle cx={slope.peak.x} cy={slope.peak.y} r={4} fill="#ffffff" /><SvgText x={slope.peak.text.x} y={Math.max(24, slope.peak.text.y)} textAnchor={slope.peak.text.end ? 'end' : 'start'} fontFamily={FONT.sign} fontSize={26} fill={c.text}>{`${kmh(slope.peak.v)} km/h`}</SvgText></>}
+            </> : d.parts.map((p) => {
+              if (p.leg.kind !== 'run') return <Line key={p.leg.id} x1={p.from} x2={p.from + p.w} y1={d.y(p.pts[0]!.alt!)} y2={d.y(p.pts.at(-1)!.alt!)} stroke={c.text} strokeWidth={1.25} strokeLinecap="round" strokeDasharray={p.leg.kind === 'break' ? '1 4' : undefined} opacity={passed(p.leg) ? 0.45 : 0.15} />
+              const y = d.y(p.top), h = Math.max(d.bar, d.y(p.low) - y)
+              return <Rect key={p.leg.id} x={p.from + (p.w - d.bar) / 2} y={y} width={d.bar} height={h} rx={d.bar / 2} fill={places.size ? PISTE_COLORS[places.get(p.leg.id)?.difficulty ?? 'unknown'] : SIGNAL} stroke={c.dark ? '#ffffff' : 'none'} strokeOpacity={0.35} strokeWidth={c.dark ? 1 : 0} opacity={passed(p.leg) ? 1 : 0.22} />
+            })}
+            {d.rules.map((a) => <SvgText key={a} x={EDGE} y={d.y(a) + 5.5} fontFamily={FONT.sign} fontSize={17} fill={c.text} opacity={0.75}>{metres(a)}</SvgText>)}
+            {at && <><Line x1={at.x} x2={at.x} y1={0} y2={H} stroke={c.accent} strokeWidth={2} /><Circle cx={at.x} cy={d.y(at.fix.alt!)} r={9} fill={c.accent} stroke="#ffffff" strokeWidth={3} /></>}
+          </Svg>
+        </Animated.View>}
       </View>
-      <GestureDetector gesture={pan}>
-        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: H }} accessible accessibilityRole="image"
-          accessibilityLabel={`Your runs in order: ${legs.filter((l) => l.kind === 'run').map((l) => `${places.get(l.id)?.name ?? `run ${l.run!.n}`}, ${NAMED[places.get(l.id)?.difficulty ?? 'unknown']}, ${metres(l.run!.vertical)} metres`).join('; ')}`}>
-          {d && <Svg width={width} height={H}>
-            {d.rules.map((a) => <Line key={a} x1={LEFT} x2={width} y1={d.y(a)} y2={d.y(a)} stroke={c.line} strokeWidth={1} />)}
-            {d.parts.map((p) => (p.leg.kind === 'run'
-              ? <Path key={p.leg.id} d={p.path} fill={PISTE_COLORS[places.get(p.leg.id)?.difficulty ?? 'unknown']} opacity={at && at.t < p.leg.startedAt ? 0.25 : 1} stroke={c.dark ? c.dim : 'none'} strokeWidth={c.dark ? 0.6 : 0} />
-              : <Path key={p.leg.id} d={p.path} fill="none" stroke={c.text} strokeWidth={1} strokeDasharray={p.leg.kind === 'break' ? '2 3' : undefined} opacity={at && at.t < p.leg.startedAt ? 0.15 : 0.45} />))}
-            {d.rules.map((a) => <SvgText key={a} x={0} y={d.y(a) + 5} fontFamily={FONT.sign} fontSize={16} fill={c.text}>{metres(a)}</SvgText>)}
-            {part && at && <><Line x1={x} x2={x} y1={0} y2={H} stroke={c.accent} strokeWidth={2} /><Circle cx={x} cy={d.y(at.alt ?? 0)} r={8} fill={c.accent} stroke="#ffffff" strokeWidth={3} /></>}
-          </Svg>}
-        </View>
-      </GestureDetector>
-    </View>
+    </GestureDetector>
   )
 }
-const styles = StyleSheet.create({ box: { gap: 8 }, head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14 }, play: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 }, now: { flexShrink: 1, fontVariant: ['tabular-nums'] } })
+const styles = StyleSheet.create({ box: { height: H, marginHorizontal: -EDGE } })

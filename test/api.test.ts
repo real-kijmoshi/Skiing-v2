@@ -156,7 +156,7 @@ describe('ski days', () => {
 
     const mine = (await ola.get(`/api/days/${day.id}`)).body.mine
     expect(mine).toMatchObject({ runs: 1, maxSpeed: 25, jumps: 1, bestAir: 0.8 })
-    expect(mine.vertical).toBeCloseTo(500, -1)
+    expect(Math.abs(mine.vertical - 500)).toBeLessThan(15)
     await expect.poll(() => live.messages.map((m) => m.type)).toEqual(expect.arrayContaining(['member', 'run', 'jump']))
     for (const m of ['maxSpeed', 'distance', 'vertical', 'runs', 'bestAir']) {
       expect((await jan.get(`/api/leaderboard?metric=${m}`)).body).toHaveLength(1)
@@ -177,7 +177,7 @@ describe('ski days', () => {
     expect((await ola.post(`/api/days/${day.id}/positions`, { fixes: [{ ...fixes[0]!, t: Date.now() + 60_000 }] })).body.accepted).toBe(0)
     expect((await ola.post(`/api/days/${day.id}/positions`, { fixes: fixes.slice(half) })).body.accepted).toBeGreaterThan(0)
     const { mine } = (await ola.get(`/api/days/${day.id}`)).body
-    expect(mine.vertical).toBeCloseTo(500, -1)
+    expect(Math.abs(mine.vertical - 500)).toBeLessThan(15)
     expect(mine.distance).toBeLessThan(2600)
   })
 

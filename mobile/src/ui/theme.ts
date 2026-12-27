@@ -4,6 +4,9 @@ import { lightAt, type Light } from '../lib/light'
 /** One tall face for figures and names, as on a piste sign, and one plain face for everything else. */
 export const FONT = { sign: 'SofiaSansExtraCondensed-ExtraBold', text: 'MonaSans-Medium', bold: 'MonaSans-Bold' }
 
+/** Distance from the edge of the screen to everything on it. */
+export const EDGE = 24
+
 const alpha = (hex: string, a: number) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')},${a})`
 /** Pages are the snow under the mountain, so they take their colour from the same light. */
 export const colorsIn = (l: Pick<Light, 'page' | 'ink' | 'dark'>) => ({

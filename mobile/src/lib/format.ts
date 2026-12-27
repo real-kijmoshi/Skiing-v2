@@ -1,9 +1,12 @@
 export const kmh = (ms: number) => Math.round(ms * 3.6)
 export const km = (m: number) => (m / 1000).toFixed(m < 100_000 ? 1 : 0)
-export const metres = (m: number) => Math.round(m).toLocaleString('en')
+/** 7724, but 10 268: a gap from five digits on, as on Alpine signs. */
+export const metres = (m: number) => { const n = String(Math.round(m)); return n.length < 5 ? n : n.replace(/\B(?=(\d{3})+$)/g, '\u00a0') }
+/** The same number for VoiceOver. */
+export const spoken = (m: number) => String(Math.round(m))
 export const runs = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
 export const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
-export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 export const date = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
 export const ago = (t: number) => {
   const s = Math.max(0, (Date.now() - t) / 1000)

@@ -81,9 +81,10 @@ export function compose(all: Point[], t: Terrain, f: Frame, ridge: number): View
     const v = frame(points, f, pitch, turn)
     const low = Math.max(...some.map((p) => project(p, v, f.width, f.height).y))
     // Slides the whole picture until the ridge is where the design wants it, as far as the track allows.
-    v.drop = Math.max(-90, Math.min(ridge - skyline(v, t, f.width, f.height).mean, f.height - f.bottom + 50 - low, 170))
+    const flat = skyline(v, t, f.width, f.height)
+    v.drop = Math.max(-90, Math.min(ridge - flat.mean, f.height - f.bottom + 14 - low, 170))
+    const sky = { top: flat.top + v.drop, mean: flat.mean + v.drop }
     const seen = some.filter((p) => sees(v, t, p.lat, p.lon)).length / some.length
-    const sky = skyline(v, t, f.width, f.height)
     // A peak far above the average ridge would hide what stands behind it.
     const score = seen * 3 - Math.abs(sky.mean - ridge) / f.height * 11 - Math.max(0, ridge - f.height * 0.04 - sky.top) / f.height * 30 - Math.abs(turn) / 200
     if (score > most) { most = score; best = v }

@@ -33,7 +33,7 @@ export default function Friends() {
       {!!data?.length && <>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.drops}>
           <View style={[styles.ridge, { backgroundColor: c.text }]} />
-          {data.map((r, i) => <Drop key={r.id} row={r} me={r.id === me} at={i} share={r.value / best} value={format(r.value)} unit={unit} />)}
+          {data.map((r, i) => <Drop key={r.id} few={data.length < 4} row={r} me={r.id === me} at={i} share={r.value / best} value={format(r.value)} unit={unit} />)}
         </ScrollView>
         <T kind="note" dim>You and everyone you've shared a ski day with.</T>
       </>}
@@ -41,7 +41,7 @@ export default function Friends() {
   )
 }
 
-function Drop({ row, me, at, share, value, unit }: { row: LeaderRow; me: boolean; at: number; share: number; value: string; unit: string }) {
+function Drop({ few, row, me, at, share, value, unit }: { few: boolean; row: LeaderRow; me: boolean; at: number; share: number; value: string; unit: string }) {
   const c = useC()
   const still = useReducedMotion()
   const long = 24 + share * (DEEP - 24)
@@ -49,7 +49,7 @@ function Drop({ row, me, at, share, value, unit }: { row: LeaderRow; me: boolean
   useEffect(() => { h.value = still ? long : withDelay(at * 70, withSpring(long, { damping: 15, stiffness: 90 })) }, [long])
   const line = useAnimatedStyle(() => ({ height: h.value }))
   return (
-    <View accessible accessibilityLabel={`${at + 1}, ${me ? 'you' : row.username}, ${value} ${unit}`} style={styles.drop}>
+    <View accessible accessibilityLabel={`${at + 1}, ${me ? 'you' : row.username}, ${value} ${unit}`} style={[styles.drop, few && styles.wide]}>
       <Animated.View style={[styles.line, { backgroundColor: me ? c.accent : c.text }, line]} />
       <View style={styles.end}><Avatar text={initials(row.username)} me={me} size={52} /></View>
       <T kind="number" maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>{value}</T>
@@ -58,6 +58,6 @@ function Drop({ row, me, at, share, value, unit }: { row: LeaderRow; me: boolean
   )
 }
 const styles = StyleSheet.create({
-  bleed: { marginHorizontal: -20 }, drops: { minWidth: '100%', paddingHorizontal: 20, height: DEEP + 140 }, ridge: { position: 'absolute', left: 0, right: 0, top: 0, height: 2.5 },
-  drop: { width: 118, alignItems: 'flex-start' }, line: { width: 12, marginLeft: 20 }, end: { marginTop: -14, marginBottom: 6 },
+  bleed: { marginHorizontal: -24 }, drops: { minWidth: '100%', paddingHorizontal: 24, height: DEEP + 140 }, ridge: { position: 'absolute', left: 0, right: 0, top: 0, height: 2.5 },
+  wide: { flexGrow: 1, flexShrink: 0 }, drop: { width: 118, alignItems: 'flex-start' }, line: { width: 12, marginLeft: 20 }, end: { marginTop: -14, marginBottom: 6 },
 })

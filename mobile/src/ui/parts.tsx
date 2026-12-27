@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
-import * as Haptics from 'expo-haptics'
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
+import { feel } from '../lib/haptics'
 import { FONT, useColors, type Colors } from './theme'
 import { Sign } from './Sign'
 
@@ -22,7 +22,8 @@ export function T({ kind = 'body', dim, color, style, children, ...rest }: {
   kind?: keyof typeof sizes; dim?: boolean; color?: string; style?: StyleProp<TextStyle>; children: ReactNode
 } & Omit<React.ComponentProps<typeof Text>, 'style'>) {
   const c = useC()
-  return <Text {...rest} style={[sizes[kind], { color: color ?? (dim ? c.dim : c.text) }, style]}>{children}</Text>
+  // Large text settings grow what you read. Figures are large already.
+  return <Text maxFontSizeMultiplier={'letterSpacing' in sizes[kind] ? 1.25 : 2} {...rest} style={[sizes[kind], { color: color ?? (dim ? c.dim : c.text) }, style]}>{children}</Text>
 }
 
 export function Icon({ name, size = 20, color }: { name: SymbolName; size?: number; color?: string }) {
@@ -30,7 +31,7 @@ export function Icon({ name, size = 20, color }: { name: SymbolName; size?: numb
   return <SymbolView name={name} size={size} tintColor={color ?? c.text} />
 }
 
-export const tap = () => { void Haptics.selectionAsync() }
+export const tap = feel.tick
 
 export function Button({ title, icon, kind = 'filled', busy, disabled, style, onPress, ...rest }: {
   title: string; icon?: SymbolName; kind?: 'filled' | 'tinted' | 'plain' | 'danger'; busy?: boolean; style?: StyleProp<ViewStyle>; onPress: () => void
@@ -41,7 +42,7 @@ export function Button({ title, icon, kind = 'filled', busy, disabled, style, on
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }} disabled={disabled || busy}
       onPress={() => { tap(); onPress() }} {...rest}
-      style={({ pressed }) => [styles.button, { backgroundColor: background, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }, style]}>
+      style={({ pressed }) => [styles.button, { backgroundColor: background, opacity: disabled ? 0.4 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }, style]}>
       {busy ? <ActivityIndicator color={ink} /> : <>
         {icon && <Icon name={icon} size={18} color={ink} />}
         <T kind="strong" color={ink} style={[styles.center, kind === 'filled' && styles.loud]}>{title}</T>
@@ -152,7 +153,7 @@ export function Stats({ items }: { items: [label: string, value: string, unit?: 
     <View style={styles.stats}>
       {items.map(([label, value, unit]) => (
         <View key={label} accessible style={styles.stat}>
-          <T kind="number" style={styles.stat3} numberOfLines={1} adjustsFontSizeToFit>{value}{unit && <T kind="note" dim style={styles.unit}>{` ${unit}`}</T>}</T>
+          <T kind="number" style={styles.stat3} numberOfLines={1} adjustsFontSizeToFit>{value}{unit && <T kind="small" dim style={styles.unit}>{` ${unit}`}</T>}</T>
           <T kind="note" dim>{label}</T>
         </View>
       ))}
@@ -165,15 +166,15 @@ export function Avatar({ text, me, selected, talking, size = 40 }: { text: strin
   return <Sign label={text} size={selected ? size + 4 : size} color={me ? '#f23a0f' : '#0d1b3a'} ring={talking ? '#4ade80' : '#ffffff'} />
 }
 
-/** The skier in a replay. */
+/** The skier in a replay on the map. */
 export const Cursor = () => <View style={styles.cursor} />
 
 export function Message({ children, retry }: { children: string; retry?: () => void }) {
-  return <View style={styles.message}><T dim style={styles.center}>{children}</T>{retry && <Button kind="tinted" title="Try again" onPress={retry} />}</View>
+  return <View style={styles.message}><T>{children}</T>{retry && <Button kind="tinted" title="Try again" onPress={retry} />}</View>
 }
 
 const styles = StyleSheet.create({
-  center: { textAlign: 'center' }, loud: { fontSize: 19, lineHeight: 24 }, unit: { letterSpacing: 0 }, stat3: { fontSize: 38, lineHeight: 40 },
+  center: { textAlign: 'center' }, loud: { fontSize: 19, lineHeight: 24 }, unit: { letterSpacing: 0 }, stat3: { fontSize: 42, lineHeight: 44 },
   button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   floating: { borderRadius: 24, overflow: 'hidden' },
   floatingButton: { minWidth: 48, minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
@@ -182,8 +183,8 @@ const styles = StyleSheet.create({
   row: { minHeight: 56, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowMain: { flex: 1, gap: 1 }, rowValue: { alignItems: 'flex-end', gap: 1, flexShrink: 0, maxWidth: '55%' },
   field: { paddingTop: 10, paddingBottom: 8 }, input: { paddingVertical: 4, minHeight: 32 },
-  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 6 }, underline: { height: 4 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }, stat: { width: '33.33%', paddingRight: 8 },
+  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 }, underline: { height: 4 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }, stat: { width: '33.33%', paddingRight: 8 },
   cursor: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 7, borderColor: '#f23a0f' },
-  message: { padding: 32, gap: 16, alignItems: 'center' },
+  message: { paddingVertical: 16, gap: 16, alignItems: 'flex-start' },
 })

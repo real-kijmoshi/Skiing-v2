@@ -27,9 +27,9 @@ export default function You() {
       {focused && <StatusBar style="dark" />}
       {t ? <>
         <Fall metres={t.vertical} />
-        <Stats items={[
+        {t.runs > 0 && <Stats items={[
           ['Ski days', String(t.days)], ['Runs', String(t.runs)], ['Distance', km(t.distance), 'km'], ['Top speed', String(kmh(t.maxSpeed)), 'km/h'], ['Skiing', ...hours(t.skiTime)], ['Best air', t.bestAir ? t.bestAir.toFixed(1) : '–', t.bestAir ? 's' : undefined],
-        ]} />
+        ]} />}
       </> : error && <Message retry={reload}>{error}</Message>}
       <Group title="Settings">
         <Row title="Voice and coach" chevron onPress={() => router.push('/voice')} />
