@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 import type { Fix } from '@shared/types'
-import { clock, metres } from '../lib/format'
-import { T, tap, useC } from './parts'
+import { clock, kmh, metres } from '../lib/format'
+import { Icon, T, tap, useC } from './parts'
 
 const H = 130, TOP = 10
 
-/** Altitude over the day for one person. Slide a finger along it to read values. */
-export function Profile({ trail, name }: { trail: Fix[]; name: string }) {
+/** Altitude over the day for one person. Slide a finger along it, or play it, and the map follows. */
+export function Profile({ trail, name, onCursor }: { trail: Fix[]; name: string; onCursor: (at: Fix | null) => void }) {
   const c = useC()
   const [width, setWidth] = useState(0)
   const [touch, setTouch] = useState<number | null>(null)
@@ -24,7 +24,16 @@ export function Profile({ trail, name }: { trail: Fix[]; name: string }) {
     const y = (a: number) => TOP + (1 - (a - lo) / span) * (H - TOP - 2)
     return { pts, t0, t1, lo, hi, x, y, d: pts.map((f, i) => `${i ? 'L' : 'M'}${x(f.t).toFixed(1)} ${y(f.alt).toFixed(1)}`).join('') }
   }, [trail, width])
-  const at = p && touch !== null ? p.pts[Math.min(touch, p.pts.length - 1)]! : null
+  const [playing, setPlaying] = useState(false)
+  const count = p?.pts.length ?? 0
+  // The whole day in about 30 seconds.
+  useEffect(() => {
+    if (!playing || !count) return
+    const step = Math.max(1, count / 600)
+    const timer = setInterval(() => setTouch((i) => { const next = (i ?? 0) + step; if (next >= count - 1) { setPlaying(false); return null } return next }), 50)
+    return () => clearInterval(timer)
+  }, [playing, count])
+  const at = p && touch !== null ? p.pts[Math.min(Math.floor(touch), p.pts.length - 1)]! : null
 
   function move(px: number) {
     if (!p) return
@@ -35,14 +44,21 @@ export function Profile({ trail, name }: { trail: Fix[]; name: string }) {
     setTouch(best)
   }
   const pan = Gesture.Pan().runOnJS(true).activeOffsetX([-6, 6]).failOffsetY([-12, 12])
-    .onStart((e) => { tap(); move(e.x) }).onUpdate((e) => move(e.x)).onFinalize(() => setTouch(null))
+    .onStart((e) => { tap(); setPlaying(false); move(e.x) }).onUpdate((e) => move(e.x)).onFinalize(() => setTouch(null))
+
+  useEffect(() => { onCursor(at) }, [at])
+  useEffect(() => () => onCursor(null), [])
 
   if (trail.length < 2) return null
   return (
     <View style={styles.box}>
       <View style={styles.line}>
-        <T kind="note" dim>Altitude, {name}</T>
-        {p && (at ? <T kind="note"><T kind="note" style={styles.strong}>{metres(at.alt)} m</T> at {clock(at.t)}</T> : <T kind="note" dim>{metres(p.lo)} to {metres(p.hi)} m</T>)}
+        <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause the replay' : 'Replay the day on the map'} onPress={() => { tap(); setPlaying(!playing) }} style={[styles.play, { backgroundColor: c.fill }]}>
+          <Icon name={playing ? { ios: 'pause.fill', android: 'pause' } : { ios: 'play.fill', android: 'play_arrow' }} size={15} />
+          <T kind="small" style={styles.strong}>{playing ? 'Pause' : 'Replay'}</T>
+        </Pressable>
+        {!at && <T kind="note" dim style={styles.name}>{name}</T>}
+        {p && (at ? <T kind="note"><T kind="note" style={styles.strong}>{metres(at.alt)} m</T>, {kmh(at.speed ?? 0)} km/h at {clock(at.t)}</T> : <T kind="note" dim>{metres(p.lo)} to {metres(p.hi)} m</T>)}
       </View>
       <GestureDetector gesture={pan}>
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: H }} accessible accessibilityRole="image"
@@ -60,4 +76,4 @@ export function Profile({ trail, name }: { trail: Fix[]; name: string }) {
     </View>
   )
 }
-const styles = StyleSheet.create({ box: { gap: 6, paddingHorizontal: 4 }, line: { flexDirection: 'row', justifyContent: 'space-between' }, strong: { fontWeight: '600' } })
+const styles = StyleSheet.create({ box: { gap: 6, paddingHorizontal: 4 }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, name: { flex: 1 }, play: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20 }, strong: { fontWeight: '600' } })

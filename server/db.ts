@@ -65,6 +65,11 @@ export function openDb(path: string): DB {
       PRIMARY KEY (day_id, user_id, t),
       FOREIGN KEY (day_id, user_id) REFERENCES members(day_id, user_id) ON DELETE CASCADE
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS resorts (
+      key TEXT PRIMARY KEY,
+      data TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
+    ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS jumps (
       day_id INTEGER NOT NULL,
       user_id INTEGER NOT NULL,

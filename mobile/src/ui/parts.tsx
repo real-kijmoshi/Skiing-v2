@@ -12,7 +12,7 @@ export const ColorsContext = createContext<Colors | null>(null)
 export const useC = (): Colors => { const system = useColors(); return useContext(ColorsContext) ?? system }
 
 const sizes = {
-  title: { fontSize: 38, lineHeight: 38, fontFamily: display }, heading: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
+  title: { fontSize: 38, lineHeight: 45, fontFamily: display }, heading: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
   body: { fontSize: 17, lineHeight: 22 }, strong: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   small: { fontSize: 15, lineHeight: 20 }, note: { fontSize: 13, lineHeight: 18 },
   display: { fontSize: 62, lineHeight: 58, fontFamily: display, textTransform: 'uppercase', letterSpacing: -0.5 },
@@ -175,6 +175,9 @@ export function Avatar({ text, me, selected, talking, size = 40 }: { text: strin
   )
 }
 
+/** The skier in a replay. */
+export const Cursor = () => <View style={styles.cursor} />
+
 export function Message({ children, retry }: { children: string; retry?: () => void }) {
   return <View style={styles.message}><T dim style={styles.center}>{children}</T>{retry && <Button kind="tinted" title="Try again" onPress={retry} />}</View>
 }
@@ -195,6 +198,7 @@ const styles = StyleSheet.create({
   segment: { flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderCurve: 'continuous', paddingHorizontal: 4 },
   segmentOn: { boxShadow: '0 1px 3px rgba(0,0,0,0.16)' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, paddingHorizontal: 4 }, stat: { width: '33.33%', paddingRight: 8 },
+  cursor: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffd84d', borderWidth: 4, borderColor: '#0c1c3a' },
   avatar: { alignItems: 'center', justifyContent: 'center' },
   message: { padding: 32, gap: 16, alignItems: 'center' },
 })

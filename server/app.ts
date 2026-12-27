@@ -10,6 +10,7 @@ import { Auth, COOKIE, COOKIE_TTL, tokenFrom } from './auth.js'
 import { Coach } from './coach.js'
 import type { DB } from './db.js'
 import { Live } from './live.js'
+import { Resorts } from './resorts.js'
 import { Store } from './store.js'
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message) } }
@@ -45,7 +46,7 @@ const param = (v: unknown) => {
   return n
 }
 
-export interface Options { webDir?: string; coach?: Coach; trustProxy?: number; loginLimit?: number }
+export interface Options { webDir?: string; coach?: Coach; resorts?: Resorts; trustProxy?: number; loginLimit?: number }
 
 export function createApp(db: DB, opts: Options = {}) {
   const app = express()
@@ -53,6 +54,7 @@ export function createApp(db: DB, opts: Options = {}) {
   const auth = new Auth(db)
   const store = new Store(db)
   const coach = opts.coach ?? new Coach()
+  const resorts = opts.resorts ?? new Resorts(db)
   const live = new Live(server, auth, store)
   app.set('trust proxy', opts.trustProxy ?? 0)
 
@@ -187,6 +189,16 @@ export function createApp(db: DB, opts: Options = {}) {
     const userId = param(req.params.userId)
     if (!store.member(day.id, userId)) throw new HttpError(404, 'Not in this ski day')
     res.json({ trail: store.trail(day.id, userId), runs: store.runs(day.id, userId) })
+  })
+  /** Pistes and lifts around the caller's own track. 204 until they have moved. */
+  app.get('/api/days/:id/resort', async (req, res) => {
+    const day = dayOf(req, res)
+    const at = store.whereabouts(day.id, me(res).id)
+    if (!at) return void res.status(204).end()
+    const resort = await resorts.near(at)
+    if (!resort) throw new HttpError(503, 'Piste data is not available right now')
+    if (resort.name) store.suggestLocation(day.id, resort.name)
+    res.json(resort)
   })
   const coachLimiter = rateLimit({
     windowMs: 60 * 60_000, limit: 60, standardHeaders: true, legacyHeaders: false,

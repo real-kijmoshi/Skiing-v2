@@ -38,9 +38,14 @@ Copy `.env.example` to `.env`.
 | --- | --- |
 | `ANTHROPIC_API_KEY` | Turns on the AI coaches. Without it they give built-in tips. Calls are billed to your key; each user can send 60 an hour |
 | `COACH_MODEL` | Use a different Claude model |
+| `OVERPASS_URL` | Server for piste and lift data. Default: OpenStreetMap's public Overpass API, free and without a key |
 | `PORT` | Default 3000 |
 | `DB_PATH` | Default `data/skiing.db` |
 | `TRUST_PROXY` | Number of reverse proxies in front of the server |
+
+Pistes, lifts and resort names come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL).
+The server asks for an area of about 13 km around where people ski, rounded to a few kilometres, and keeps it for 30 days.
+It sends no names and no exact positions. OpenStreetMap doesn't know which lifts are open today.
 
 The coach gets the skier's name, the day's name and stats, and the chat. It never gets positions.
 
@@ -56,8 +61,8 @@ The app is in `mobile/`: one Expo (React Native) codebase with native controls o
 
 | | iPhone | Android |
 | --- | --- | --- |
-| Map | Apple Maps with pistes from OpenSnowMap | OpenStreetMap with pistes from OpenSnowMap |
-| Ski day | A painted mountain with your real track and friends at their altitude. One tap switches to the map | Same |
+| Map | Apple Maps on every map: Record, ski day and logbook, with the resort's pistes and lifts | OpenStreetMap with the resort's pistes and lifts |
+| Ski day | Map, replay and a timeline of runs and lifts with their real names. One tap shows it as a painted mountain | Same |
 | Phone locked | Tracks in the background, with a Live Activity on the Lock Screen and in the Dynamic Island | Tracks in the background, with a notification |
 
 **On your own iPhone** you need a Mac with Xcode. Connect the phone and run:
@@ -98,6 +103,7 @@ their account and data in the app.
 | `server/store.ts` | SQLite queries |
 | `server/app.ts` | HTTP API |
 | `server/live.ts` | WebSocket: live updates and walkie-talkie |
+| `server/resorts.ts` | Pistes and lifts from OpenStreetMap |
 | `server/coach.ts` | AI coach |
 | `shared/` | Types, coaches, lessons, audio codec, jump detection |
 | `web/src/` | Web app |

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Totals } from '@shared/types'
 import { account } from '../../../lib/account'
 import { useGet } from '../../../lib/api'
-import { km, kmh, metres, minutes } from '../../../lib/format'
+import { km, kmh, metres, hours } from '../../../lib/format'
 import { lightAt } from '../../../lib/mountain'
 import { outbox } from '../../../lib/outbox'
 import { signOut } from '../../../lib/session'
@@ -40,7 +40,7 @@ export default function You() {
       {t ? <Stats items={[
         ['Ski days', String(t.days)], ['Distance', km(t.distance), 'km'], ['Runs', String(t.runs)],
         ['Top speed', String(kmh(t.maxSpeed)), 'km/h'], ['Best air', t.bestAir ? t.bestAir.toFixed(1) : '–', t.bestAir ? 's' : undefined], ['Highest', t.altitude === null ? '–' : metres(t.altitude), t.altitude === null ? undefined : 'm'],
-        ['Skiing', minutes(t.skiTime)], ['Jumps', String(t.jumps)],
+        ['Skiing', ...hours(t.skiTime)], ['Jumps', String(t.jumps)],
       ]} /> : error && <Message retry={reload}>{error}</Message>}
       <Group title="Settings">
         <Row title="Voice and coach" chevron onPress={() => router.push('/voice')} />

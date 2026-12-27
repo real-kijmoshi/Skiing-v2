@@ -199,6 +199,18 @@ export class Store {
       ) WHERE i % ? = 0 OR i = ? ORDER BY t`).all(dayId, userId, Math.ceil(n / 2000) || 1, n) as Fix[]
   }
 
+  /** Roughly where someone skied that day; null before their first position. */
+  whereabouts(dayId: number, userId: number) {
+    const r = this.db.prepare('SELECT AVG(lat) AS lat, AVG(lon) AS lon FROM positions WHERE day_id = ? AND user_id = ?')
+      .get(dayId, userId) as { lat: number | null; lon: number | null }
+    return r.lat === null || r.lon === null ? null : { lat: r.lat, lon: r.lon }
+  }
+
+  /** Fills in the place if nobody typed one. */
+  suggestLocation(dayId: number, name: string) {
+    this.db.prepare(`UPDATE days SET location = ? WHERE id = ? AND COALESCE(location, '') = ''`).run(name.slice(0, 60), dayId)
+  }
+
   totals(userId: number): Totals {
     return this.db.prepare(`SELECT COUNT(*) AS days, COALESCE(SUM(runs),0) AS runs, COALESCE(SUM(distance),0) AS distance,
       COALESCE(SUM(vertical),0) AS vertical, COALESCE(MAX(maxSpeed),0) AS maxSpeed, COALESCE(SUM(skiTime),0) AS skiTime,

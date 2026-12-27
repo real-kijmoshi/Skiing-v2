@@ -56,6 +56,13 @@ export interface Day extends DaySummary {
 
 export interface Totals extends Stats { days: number; altitude: number | null }
 
+export type Difficulty = 'green' | 'blue' | 'red' | 'black' | 'freeride' | 'unknown'
+/** `line` holds [lat, lon] pairs. */
+export interface Piste { name: string | null; difficulty: Difficulty; line: [number, number][] }
+export interface Lift { name: string | null; kind: string; line: [number, number][] }
+/** From OpenStreetMap, © OpenStreetMap contributors, ODbL. */
+export interface Resort { name: string | null; pistes: Piste[]; lifts: Lift[] }
+
 export type Metric = 'maxSpeed' | 'distance' | 'vertical' | 'runs' | 'bestAir'
 export interface LeaderRow { id: number; username: string; value: number }
 

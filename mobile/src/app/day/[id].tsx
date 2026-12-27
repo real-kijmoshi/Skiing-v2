@@ -1,30 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { COACHES, LESSONS } from '@shared/coaches'
-import type { Day, Fix, Member, Run } from '@shared/types'
+import type { Day, Difficulty, Fix, Member, Resort, Run } from '@shared/types'
 import { account } from '../../lib/account'
 import { get, post } from '../../lib/api'
-import { clock, date, initials, km, kmh, metres, minutes, runs } from '../../lib/format'
+import { clock, date, initials, km, kmh, metres, hours, runs } from '../../lib/format'
 import { lightAt } from '../../lib/mountain'
 import { radio } from '../../lib/radio'
 import { recorder } from '../../lib/recorder'
 import { activityOf, myPlace, session, whereabouts } from '../../lib/session'
 import { settings } from '../../lib/settings'
-import { voice } from '../../lib/voice'
-import type { MapHandle } from '../../ui/map-types'
+import { confirmStop, startTracking } from '../../lib/start'
+import { timeline, type Leg } from '../../lib/timeline'
+import { places, useResort, type Place } from '../../lib/track'
+import { PISTE_COLORS, type MapHandle } from '../../ui/map-types'
 import { Avatar, Button, Floating, FloatingButton, Group, Icon, Message, Row, Segments, Stats, T, tap, useC } from '../../ui/parts'
 import { Panorama } from '../../ui/Panorama'
 import { Profile } from '../../ui/Profile'
 import { Sheet, type Detent } from '../../ui/Sheet'
+import { Timeline } from '../../ui/Timeline'
 import { SkiMap } from '../../ui/SkiMap'
 import { TalkButton } from '../../ui/TalkButton'
 import { useColors } from '../../ui/theme'
 
-type Tab = 'friends' | 'runs' | 'coach'
+type Tab = 'timeline' | 'friends' | 'coach'
 
 /** Trail and runs of one person, refreshed at most every 10 s while they move. */
 function useDetail(day: Day | null, userId: number) {
@@ -45,6 +48,7 @@ function useDetail(day: Day | null, userId: number) {
   return detail?.userId === userId ? detail : null
 }
 const NO_TRAIL: Fix[] = []
+const NO_LEGS: Leg[] = []
 
 export default function DayScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id)
@@ -59,9 +63,11 @@ export default function DayScreen() {
   const map = useRef<MapHandle>(null)
   const [detent, setDetent] = useState<Detent>(1)
   const [headerHeight, setHeaderHeight] = useState(150)
-  const [tab, setTab] = useState<Tab>('friends')
+  const [tab, setTab] = useState<Tab>('timeline')
   const [selected, setSelected] = useState(me)
   const [busy, setBusy] = useState(false)
+  const [focus, setFocus] = useState<string | null>(null)
+  const [cursor, setCursor] = useState<Fix | null>(null)
   const [, tick] = useState(0)
 
   useEffect(() => {
@@ -70,9 +76,12 @@ export default function DayScreen() {
     return () => { if (recorder.state.day?.dayId !== id) session.close() }
   }, [id])
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t) }, [])
-  const select = useCallback((userId: number) => { tap(); setSelected(userId) }, [])
+  const select = useCallback((userId: number) => { tap(); setFocus(null); setSelected(userId) }, [])
   const person = day?.members.find((m) => m.id === selected) ?? day?.members.find((m) => m.id === me)
   const detail = useDetail(day, person?.id ?? me)
+  const legs = useMemo(() => (detail ? timeline(detail.trail, detail.runs) : NO_LEGS), [detail])
+  const resort = useResort(id, (day?.mine.distance ?? 0) > 0)
+  const names = useMemo(() => places(legs, resort), [legs, resort])
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
   if (!day || !person) {
@@ -86,19 +95,9 @@ export default function DayScreen() {
 
   const tracking = rec.day?.dayId === id
   async function toggleTracking() {
-    if (tracking) {
-      Alert.alert('Stop tracking?', 'Friends will no longer see you move.', [
-        { text: 'Keep going', style: 'cancel' },
-        { text: 'Stop', style: 'destructive', onPress: () => { void recorder.stop(); voice.say('Tracking stopped.', { now: true }) } },
-      ])
-      return
-    }
+    if (tracking) return confirmStop()
     setBusy(true)
-    if (recorder.state.day) await recorder.stop()
-    if (await recorder.start(id, day!.name)) {
-      recorder.setStats(day!.mine)
-      voice.say(`Tracking on. ${COACHES[settings.state.coach].name} is with you. Have a good one.`, { now: true })
-    }
+    await startTracking(day!)
     setBusy(false)
   }
   const invite = () => void Share.share({ message: `Ski with me in "${day.name}". Code: ${day.code}\n${account.login!.server}/#/join/${day.code}` }).catch(() => {})
@@ -111,14 +110,16 @@ export default function DayScreen() {
 
   const header = (
     <View style={[styles.header, detent === 0 && { paddingBottom: inset.bottom + 8 }]} onLayout={(e) => setHeaderHeight(Math.round(e.nativeEvent.layout.height) + 22)}>
+      <View>
+        <T kind="title" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">{day.name}</T>
+        <T kind="small" dim numberOfLines={1}>{[day.location, date(day.startedAt)].filter(Boolean).join(', ')}</T>
+      </View>
       <View style={styles.figures}>
-        <View accessible style={styles.grow}>
-          <T kind="huge" maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>{tracking ? kmh(rec.fix?.speed ?? 0) : metres(day.mine.vertical)}</T>
-          <T kind="note" dim>{tracking ? 'km/h' : 'm down'}</T>
-        </View>
-        {tracking && <View accessible><T kind="number">{metres(day.mine.vertical)}</T><T kind="note" dim>m down</T></View>}
-        <View accessible><T kind="number">{day.mine.runs}</T><T kind="note" dim>{day.mine.runs === 1 ? 'run' : 'runs'}</T></View>
-        <View accessible><T kind="number">{kmh(day.mine.maxSpeed)}</T><T kind="note" dim>km/h top</T></View>
+        {tracking && <Figure value={kmh(rec.fix?.speed ?? 0)} unit="km/h now" />}
+        <Figure value={metres(day.mine.vertical)} unit="m down" />
+        <Figure value={day.mine.runs} unit={day.mine.runs === 1 ? 'run' : 'runs'} />
+        <Figure value={kmh(day.mine.maxSpeed)} unit="km/h top" />
+        {!tracking && <Figure value={km(day.mine.distance)} unit="km" />}
       </View>
       {!day.endedAt && (
         <View style={styles.controls}>
@@ -132,7 +133,7 @@ export default function DayScreen() {
           <T kind="small" accessibilityLiveRegion="polite" color={problem ? c.red : c.dim}>{notice}</T>
         </Pressable>
       )}
-      <Segments<Tab> options={[['friends', 'Friends'], ['runs', 'Runs'], ['coach', 'Coach']]} value={tab} onChange={(t) => { setTab(t); if (detent === 0) setDetent(1) }} />
+      <Segments<Tab> options={[['timeline', 'Timeline'], ['friends', 'Friends'], ['coach', 'Coach']]} value={tab} onChange={(t) => { setTab(t); if (detent === 0) setDetent(1) }} />
     </View>
   )
 
@@ -140,15 +141,11 @@ export default function DayScreen() {
     <View style={styles.fill}>
       <StatusBar style={!showMap || satellite ? 'light' : 'auto'} />
       {showMap ? (
-        <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} trail={detail?.trail ?? NO_TRAIL} satellite={satellite}
+        <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite={satellite}
           inset={{ top: inset.top + 56, bottom: detent === 0 ? headerHeight : height * 0.52 }} onSelect={select} />
       ) : <>
         <Panorama width={width} height={scene} seed={day.id * 7 + 3} light={lightAt(day.endedAt ?? Date.now())} members={day.members} meId={me} selected={person.id} talkers={talk.talkers}
-          trail={detail?.trail ?? NO_TRAIL} inset={{ top: inset.top + 130, bottom: 50 }} onSelect={select} />
-        <View pointerEvents="none" style={[styles.title, { top: inset.top + 66 }]}>
-          <T kind="display" color="#fff" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">{day.name}</T>
-          <T kind="strong" color="#fff">{[day.location, day.endedAt ? date(day.startedAt) : null].filter(Boolean).join(', ')}</T>
-        </View>
+          trail={detail?.trail ?? NO_TRAIL} inset={{ top: inset.top + 100, bottom: 50 }} onSelect={select} />
       </>}
       <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 6 }]}>
         <FloatingButton icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back to ski days" onPress={back} />
@@ -170,7 +167,7 @@ export default function DayScreen() {
       <Sheet header={header} headerHeight={headerHeight} detent={detent} onDetent={setDetent} topInset={inset.top}>
         {tab === 'coach' ? <Coach bottom={inset.bottom} /> : (
           <ScrollView key={tab} contentContainerStyle={[styles.content, { paddingBottom: inset.bottom + 24 }]}>
-            {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={select} /> : <Runs day={day} me={me} person={person} detail={detail} onSelect={select} />}
+            {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={select} /> : <DayTimeline day={day} me={me} person={person} trail={detail?.trail} legs={legs} resort={resort} names={names} focus={focus} onFocus={setFocus} onCursor={setCursor} onSelect={select} />}
           </ScrollView>
         )}
       </Sheet>
@@ -200,32 +197,59 @@ function Friends({ day, me, selected, talkers, onSelect }: { day: Day; me: numbe
   </>
 }
 
-function Runs({ day, me, person, detail, onSelect }: { day: Day; me: number; person: Member; detail: { trail: Fix[]; runs: Run[] } | null; onSelect: (id: number) => void }) {
+const Figure = ({ value, unit }: { value: string | number; unit: string }) => <View accessible><T kind="number" maxFontSizeMultiplier={1.3}>{value}</T><T kind="note" dim>{unit}</T></View>
+
+function DayTimeline({ day, me, person, trail, legs, resort, names, focus, onFocus, onCursor, onSelect }: {
+  day: Day; me: number; person: Member; trail: Fix[] | undefined; legs: Leg[]; resort: Resort | null; names: Map<string, Place>; focus: string | null; onFocus: (id: string | null) => void; onCursor: (at: Fix | null) => void; onSelect: (id: number) => void
+}) {
   const c = useC()
   const s = person.stats
+  const lifts = legs.filter((l) => l.kind === 'lift')
+  const riding = lifts.reduce((a, l) => a + l.endedAt - l.startedAt, 0) / 1000
   return <>
     {day.members.length > 1 && (
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.chips}>
-        {day.members.map((m) => (
+        {[...day.members].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((m) => (
           <Pressable key={m.id} accessibilityRole="button" accessibilityState={{ selected: m.id === person.id }} onPress={() => onSelect(m.id)}
             style={[styles.chip, { backgroundColor: m.id === person.id ? c.text : c.fill }]}><T kind="small" color={m.id === person.id ? c.bg : c.text}>{m.id === me ? 'You' : m.username}</T></Pressable>
         ))}
       </ScrollView>
     )}
+    <Profile trail={trail ?? NO_TRAIL} name="Altitude" onCursor={onCursor} />
+    {legs.length ? <Timeline legs={legs} places={names} focus={focus} onFocus={onFocus} /> : <Message>No runs yet. A run counts once you've dropped 30 m.</Message>}
     <Stats items={[
       ['Vertical', metres(s.vertical), 'm'], ['Distance', km(s.distance), 'km'], ['Top speed', String(kmh(s.maxSpeed)), 'km/h'],
-      ['Runs', String(s.runs)], ['Skiing', minutes(s.skiTime)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined],
+      ['Skiing', ...hours(s.skiTime)], ['On lifts', ...hours(riding)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined],
     ]} />
-    {!!detail?.trail.length && <T kind="note" dim style={styles.hint}>On the mountain, bolder lines are faster.</T>}
-    <Profile trail={detail?.trail ?? NO_TRAIL} name={person.id === me ? 'you' : person.username} />
-    {detail?.runs.length ? (
-      <Group title="Runs">
-        {[...detail.runs].reverse().map((r) => (
-          <Row key={r.n} title={`Run ${r.n}`} detail={`${clock(r.startedAt)}, average ${r.skiTime ? kmh(r.distance / r.skiTime) : 0} km/h`} value={`${kmh(r.maxSpeed)} km/h`} valueDetail={`${metres(r.vertical)} m down`} />
-        ))}
-      </Group>
-    ) : <Message>No runs yet. A run counts once you've dropped 30 m.</Message>}
+    {resort && resort.pistes.length > 0 && <ResortCard resort={resort} names={names} />}
   </>
+}
+
+const SIGNS: [Difficulty, string][] = [['green', 'Green'], ['blue', 'Blue'], ['red', 'Red'], ['black', 'Black'], ['freeride', 'Freeride']]
+/** How much of the resort this person has skied today. */
+function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Place> }) {
+  const c = useC()
+  const done = new Set([...names.values()].filter((p) => p.difficulty).flatMap((p) => p.all))
+  const signs = SIGNS.map(([d, label]) => {
+    const all = new Set(resort.pistes.flatMap((p) => (p.difficulty === d && p.name ? [p.name] : [])))
+    return { d, label, all: all.size, done: [...all].filter((n) => done.has(n)).length }
+  }).filter((s) => s.all)
+  const total = signs.reduce((a, s) => a + s.all, 0)
+  if (!total) return null
+  return (
+    <View style={[styles.resort, { backgroundColor: c.card }]}>
+      <T kind="title" accessibilityRole="header">{resort.name ?? 'This ski area'}</T>
+      <T dim>{signs.reduce((a, s) => a + s.done, 0)} of {total} pistes skied. {new Set(resort.lifts.map((l) => l.name ?? l)).size} lifts.</T>
+      {signs.map((s) => (
+        <View key={s.d} accessible accessibilityLabel={`${s.label}: ${s.done} of ${s.all} skied`} style={styles.sign}>
+          <View style={[styles.disc, { backgroundColor: PISTE_COLORS[s.d] }]} /><T kind="small" style={styles.signName}>{s.label}</T>
+          <View style={[styles.bar, { backgroundColor: c.fill }]}><View style={[styles.barFill, { backgroundColor: PISTE_COLORS[s.d], width: `${(s.done / s.all) * 100}%` }]} /></View>
+          <T kind="small" dim style={styles.count}>{s.done} of {s.all}</T>
+        </View>
+      ))}
+      <T kind="note" dim accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}>Piste data © OpenStreetMap contributors</T>
+    </View>
+  )
 }
 
 function Coach({ bottom }: { bottom: number }) {
@@ -264,12 +288,14 @@ function Coach({ bottom }: { bottom: number }) {
 }
 
 const styles = StyleSheet.create({
+  resort: { borderRadius: 24, borderCurve: 'continuous', padding: 18, gap: 10 }, sign: { flexDirection: 'row', alignItems: 'center', gap: 10 }, disc: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: '#ffffff' },
+  signName: { width: 66 }, bar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' }, barFill: { height: 8, borderRadius: 4 }, count: { width: 64, textAlign: 'right' },
   fill: { flex: 1, backgroundColor: '#0c2a47' }, loading: { flex: 1, justifyContent: 'center' },
   top: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }, topRight: { flexDirection: 'row', gap: 8 },
   news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 }, newsText: { fontWeight: '600', flexShrink: 1 },
-  header: { paddingHorizontal: 16, paddingBottom: 10, gap: 12 }, figures: { flexDirection: 'row', alignItems: 'flex-end', gap: 22 }, title: { position: 'absolute', left: 20, right: 20 }, grow: { flex: 1 },
+  header: { paddingHorizontal: 16, paddingBottom: 10, gap: 12 }, figures: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 }, grow: { flex: 1 },
   controls: { flexDirection: 'row', gap: 10 }, control: { flex: 1, minHeight: 58, borderRadius: 29 },
-  content: { padding: 16, paddingTop: 10, gap: 22 }, hint: { paddingHorizontal: 4 }, bleed: { marginHorizontal: -16 }, chips: { paddingHorizontal: 16, gap: 8 }, chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center' },
+  content: { padding: 16, paddingTop: 10, gap: 22 }, bleed: { marginHorizontal: -16 }, chips: { paddingHorizontal: 16, gap: 8 }, chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center' },
   chat: { gap: 8 }, bubble: { borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10, maxWidth: '88%', alignSelf: 'flex-start' }, mine: { alignSelf: 'flex-end' },
   ask: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderCurve: 'continuous', padding: 5 }, askInput: { flex: 1, fontSize: 17, lineHeight: 22, paddingHorizontal: 12, paddingVertical: 8, maxHeight: 110 }, send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
 })

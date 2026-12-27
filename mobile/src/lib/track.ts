@@ -1,0 +1,60 @@
+import { useEffect, useState } from 'react'
+import { liftsOf, pistesOf } from '@shared/match'
+import type { DaySummary, Difficulty, Fix, Resort, Run } from '@shared/types'
+import { account } from './account'
+import { get } from './api'
+import { timeline, type Leg } from './timeline'
+
+const finished = new Map<string, Leg[]>()
+/** Your track of a day for its logbook card. Finished days never change, so they load once. */
+export function useTrack(day: DaySummary) {
+  const me = account.login?.id ?? 0
+  const key = `${account.login?.server}:${me}:${day.id}`
+  const [legs, setLegs] = useState<Leg[] | null>(finished.get(key) ?? null)
+  useEffect(() => {
+    if (!day.id || finished.has(key)) return
+    let stale = false
+    get<{ trail: Fix[]; runs: Run[] }>(`/days/${day.id}/members/${me}`).then((d) => {
+      const all = timeline(d.trail, d.runs)
+      if (day.endedAt) finished.set(key, all)
+      if (!stale) setLegs(all)
+    }, () => {})
+    return () => { stale = true }
+  }, [key, day.mine.runs, day.endedAt])
+  return legs
+}
+
+const areas = new Map<string, Resort>()
+/** Pistes and lifts around your track. `ready` turns true once there is a track. */
+export function useResort(dayId: number, ready: boolean) {
+  const key = `${account.login?.server}:${dayId}`
+  const [resort, setResort] = useState<{ key: string; data: Resort } | null>(null)
+  useEffect(() => {
+    if (!dayId || !ready || areas.has(key)) return
+    let stale = false
+    get<Resort | null>(`/days/${dayId}/resort`).then((data) => {
+      if (!data) return
+      areas.set(key, data)
+      if (!stale) setResort({ key, data })
+    }, () => {}) // The tracks work without it.
+    return () => { stale = true }
+  }, [key, ready])
+  return areas.get(key) ?? (resort?.key === key ? resort.data : null)
+}
+
+export interface Place { name: string; difficulty: Difficulty | null; all: string[] }
+/** Which piste each run and which lift each ride was. */
+export function places(legs: Leg[], resort: Resort | null) {
+  const found = new Map<string, Place>()
+  if (!resort) return found
+  for (const l of legs) {
+    if (l.kind === 'lift') {
+      const named = liftsOf(l.points, resort.lifts).flatMap((x) => x.name ?? [])
+      if (named.length) found.set(l.id, { name: named.join(', '), difficulty: null, all: named })
+    } else if (l.kind === 'run') {
+      const named = pistesOf(l.points, resort.pistes).filter((p) => p.name)
+      if (named[0]) found.set(l.id, { name: named.slice(0, 2).map((p) => p.name).join(', '), difficulty: named[0].difficulty, all: named.map((p) => p.name!) })
+    }
+  }
+  return found
+}
