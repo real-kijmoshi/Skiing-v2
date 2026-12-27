@@ -57,6 +57,7 @@ The app is in `mobile/`: one Expo (React Native) codebase with native controls o
 | | iPhone | Android |
 | --- | --- | --- |
 | Map | Apple Maps with pistes from OpenSnowMap | OpenStreetMap with pistes from OpenSnowMap |
+| Ski day | A painted mountain with your real track and friends at their altitude. One tap switches to the map | Same |
 | Phone locked | Tracks in the background, with a Live Activity on the Lock Screen and in the Dynamic Island | Tracks in the background, with a notification |
 
 **On your own iPhone** you need a Mac with Xcode. Connect the phone and run:

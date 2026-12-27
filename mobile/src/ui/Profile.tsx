@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
-import Svg, { Circle, Line, Path } from 'react-native-svg'
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 import type { Fix } from '@shared/types'
 import { clock, metres } from '../lib/format'
 import { T, tap, useC } from './parts'
@@ -48,7 +48,8 @@ export function Profile({ trail, name }: { trail: Fix[]; name: string }) {
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: H }} accessible accessibilityRole="image"
           accessibilityLabel={p ? `Altitude from ${clock(p.t0)} to ${clock(p.t1)}, between ${metres(p.lo)} and ${metres(p.hi)} metres` : 'Altitude'}>
           {p && <Svg width={width} height={H}>
-            <Path d={`${p.d}L${width} ${H}L0 ${H}Z`} fill={c.fill} />
+            <Defs><LinearGradient id="alt" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.chart} stopOpacity={0.55} /><Stop offset="1" stopColor={c.chart} stopOpacity={0.05} /></LinearGradient></Defs>
+            <Path d={`${p.d}L${width} ${H}L0 ${H}Z`} fill="url(#alt)" />
             <Path d={p.d} fill="none" stroke={c.chart} strokeWidth={2} strokeLinejoin="round" />
             {at && <Line x1={p.x(at.t)} x2={p.x(at.t)} y1={0} y2={H} stroke={c.accent} strokeWidth={2} />}
             {at && <Circle cx={p.x(at.t)} cy={p.y(at.alt)} r={5} fill={c.accent} stroke={c.bg} strokeWidth={2} />}
@@ -59,4 +60,4 @@ export function Profile({ trail, name }: { trail: Fix[]; name: string }) {
     </View>
   )
 }
-const styles = StyleSheet.create({ box: { gap: 6, paddingHorizontal: 16 }, line: { flexDirection: 'row', justifyContent: 'space-between' }, strong: { fontWeight: '600' } })
+const styles = StyleSheet.create({ box: { gap: 6, paddingHorizontal: 4 }, line: { flexDirection: 'row', justifyContent: 'space-between' }, strong: { fontWeight: '600' } })

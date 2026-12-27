@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router'
-import { largeTitle } from '../../../ui/header'
 
+/** The mountain scene is the header here. */
 export default function Layout() {
-  return <Stack screenOptions={largeTitle}><Stack.Screen name="index" options={{ title: 'Ski days' }} /></Stack>
+  return <Stack screenOptions={{ headerShown: false }} />
 }

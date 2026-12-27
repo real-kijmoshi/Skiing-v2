@@ -3,7 +3,6 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { SheetContext } from './parts'
 import { useColors } from './theme'
 
 const SPRING = { damping: 32, stiffness: 320, mass: 0.9 }
@@ -13,7 +12,7 @@ export type Detent = 0 | 1 | 2
 export function Sheet({ header, headerHeight, detent, onDetent, topInset, children }: {
   header: ReactNode; headerHeight: number; detent: Detent; onDetent: (d: Detent) => void; topInset: number; children: ReactNode
 }) {
-  const c = useColors(true)
+  const c = useColors()
   const { height } = useWindowDimensions()
   const heights = [headerHeight, Math.max(headerHeight + 160, height * 0.52), height - topInset - 8]
   const shown = useSharedValue(heights[detent]!)
@@ -38,7 +37,6 @@ export function Sheet({ header, headerHeight, detent, onDetent, topInset, childr
   const style = useAnimatedStyle(() => ({ height: shown.value }))
 
   return (
-    <SheetContext value={true}>
       <Animated.View style={[styles.sheet, { backgroundColor: c.bg }, style]}>
         <GestureDetector gesture={pan}>
           <View>
@@ -52,7 +50,6 @@ export function Sheet({ header, headerHeight, detent, onDetent, topInset, childr
         </GestureDetector>
         <View style={styles.body}>{children}</View>
       </Animated.View>
-    </SheetContext>
   )
 }
 

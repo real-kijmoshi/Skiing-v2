@@ -11,10 +11,10 @@ export default function LessonSheet() {
   const [step, setStep] = useState(0)
   useEffect(() => { if (lesson) voice.say(lesson.steps[step]!, { now: true }) }, [lesson, step])
   useEffect(() => () => voice.stop(), [])
-  if (!lesson) return <Screen sheet><Message>That lesson doesn't exist.</Message></Screen>
+  if (!lesson) return <Screen><Message>That lesson doesn't exist.</Message></Screen>
   const last = step === lesson.steps.length - 1
   return (
-    <Screen sheet>
+    <Screen>
       <Stack.Screen options={{ title: lesson.title }} />
       <Dots count={lesson.steps.length} step={step} />
       <View style={styles.text}>

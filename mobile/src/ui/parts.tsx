@@ -3,19 +3,22 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, TextI
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
 import * as Haptics from 'expo-haptics'
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
-import { rounded, useColors, type Colors } from './theme'
+import { display, numerals, useColors, type Colors } from './theme'
 
 type SymbolName = SymbolViewProps['name']
 
-/** True inside sheets, where dark mode uses lighter surfaces. */
-export const SheetContext = createContext(false)
-export const useC = (): Colors => useColors(useContext(SheetContext))
+/** Set inside mountain scenes, which have their own colours. */
+export const ColorsContext = createContext<Colors | null>(null)
+export const useC = (): Colors => { const system = useColors(); return useContext(ColorsContext) ?? system }
 
 const sizes = {
-  title: { fontSize: 28, lineHeight: 34, fontWeight: '700' }, heading: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
+  title: { fontSize: 38, lineHeight: 38, fontFamily: display }, heading: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
   body: { fontSize: 17, lineHeight: 22 }, strong: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   small: { fontSize: 15, lineHeight: 20 }, note: { fontSize: 13, lineHeight: 18 },
-  number: { fontSize: 24, lineHeight: 29, fontWeight: '600', fontFamily: rounded, fontVariant: ['tabular-nums'] },
+  display: { fontSize: 62, lineHeight: 58, fontFamily: display, textTransform: 'uppercase', letterSpacing: -0.5 },
+  poster: { fontSize: 27, lineHeight: 26, fontFamily: display, textTransform: 'uppercase' },
+  huge: { fontSize: 84, lineHeight: 80, fontFamily: display, letterSpacing: -1.5 },
+  number: { fontSize: 34, lineHeight: 36, fontFamily: numerals },
 } satisfies Record<string, TextStyle>
 
 export function T({ kind = 'body', dim, color, style, children, ...rest }: {
@@ -99,7 +102,7 @@ export function Row({ title, detail, value, valueDetail, left, chevron, selected
       {detail && <T kind="note" dim>{detail}</T>}
     </View>
     {(value || valueDetail) && <View style={styles.rowValue}>
-      {value && <T kind="strong" style={{ fontFamily: rounded, fontVariant: ['tabular-nums'] }}>{value}</T>}
+      {value && <T style={{ fontFamily: numerals, fontSize: 21, lineHeight: 24 }}>{value}</T>}
       {valueDetail && <T kind="note" dim>{valueDetail}</T>}
     </View>}
     {selected && <Icon name={{ ios: 'checkmark', android: 'check' }} size={16} color={c.accentText} />}
@@ -141,7 +144,7 @@ export function Segments<K extends string>({ options, value, onChange }: { optio
         const on = k === value
         return (
           <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { if (!on) { tap(); onChange(k) } }}
-            style={[styles.segment, on && [styles.segmentOn, { backgroundColor: c.dark ? '#636366' : c.card }]]}>
+            style={[styles.segment, on && [styles.segmentOn, { backgroundColor: c.dark ? 'rgba(255,255,255,0.2)' : c.card }]]}>
             <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontWeight: on ? '600' : '400' }}>{label}</T>
           </Pressable>
         )
@@ -166,8 +169,8 @@ export function Stats({ items }: { items: [label: string, value: string, unit?: 
 export function Avatar({ text, me, selected, talking, size = 40 }: { text: string; me?: boolean; selected?: boolean; talking?: boolean; size?: number }) {
   const c = useC()
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: me ? '#ffffff' : '#10241f', borderColor: selected || talking ? c.accent : me ? '#10241f' : '#ffffff', borderWidth: selected || talking ? 3 : 2 }]}>
-      <Text allowFontScaling={false} style={{ fontFamily: rounded, fontWeight: '700', fontSize: size * 0.36, color: me ? '#10241f' : '#ffffff' }}>{text}</Text>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: me ? '#ff6246' : '#0c1c3a', borderColor: selected || talking ? '#ffd84d' : '#ffffff', borderWidth: selected || talking ? 3 : 2 }]}>
+      <Text allowFontScaling={false} style={{ fontFamily: numerals, fontSize: size * 0.42, color: '#ffffff' }}>{text}</Text>
     </View>
   )
 }
@@ -178,12 +181,12 @@ export function Message({ children, retry }: { children: string; retry?: () => v
 
 const styles = StyleSheet.create({
   center: { textAlign: 'center' },
-  button: { minHeight: 50, borderRadius: 14, borderCurve: 'continuous', paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 54, borderRadius: 27, borderCurve: 'continuous', paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   floating: { borderRadius: 24, overflow: 'visible' },
-  shadow: { boxShadow: '0 2px 10px rgba(0,0,0,0.18)' },
+  shadow: { boxShadow: '0 4px 16px rgba(6,20,60,0.25)' },
   floatingButton: { minWidth: 48, minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   group: { gap: 8 }, groupTitle: { paddingHorizontal: 16 },
-  card: { borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden' },
+  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
   row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowMain: { flex: 1, gap: 1 }, rowValue: { alignItems: 'flex-end', gap: 1, flexShrink: 0, maxWidth: '55%' },
@@ -191,7 +194,7 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', borderRadius: 12, borderCurve: 'continuous', padding: 2 },
   segment: { flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderCurve: 'continuous', paddingHorizontal: 4 },
   segmentOn: { boxShadow: '0 1px 3px rgba(0,0,0,0.16)' },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, paddingHorizontal: 16 }, stat: { width: '33.33%', paddingRight: 8 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, paddingHorizontal: 4 }, stat: { width: '33.33%', paddingRight: 8 },
   avatar: { alignItems: 'center', justifyContent: 'center' },
   message: { padding: 32, gap: 16, alignItems: 'center' },
 })

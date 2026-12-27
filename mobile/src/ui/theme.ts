@@ -1,18 +1,23 @@
-import { Platform, useColorScheme } from 'react-native'
+import { useColorScheme } from 'react-native'
+import { LIGHTS, type LightName } from '../lib/mountain'
 
-/** iOS system colours, so the app sits naturally next to Apple's own. One accent: the orange of piste markers. */
+/** Snow, glacier shadow and the coral of alpenglow. */
 const light = {
-  dark: false, bg: '#f2f2f7', card: '#ffffff', fill: '#e5e5ea', line: '#d1d1d6', text: '#000000', dim: '#5f5f66',
-  accent: '#ff5a1f', accentText: '#c23b05', onAccent: '#1c0a02', tint: '#ffe7dd', red: '#c9190b', chart: '#10241f',
+  dark: false, bg: '#eaf2fb', card: '#ffffff', fill: '#d9e6f5', line: '#cfdeef', text: '#0c1c3a', dim: '#4a5f86',
+  accent: '#ff6246', accentText: '#c4310f', onAccent: '#24060a', tint: '#ffe0d8', red: '#c41e2c', chart: '#2f6fd0',
 }
 export type Colors = typeof light
 const dark: Colors = {
-  dark: true, bg: '#000000', card: '#1c1c1e', fill: '#2c2c2e', line: '#38383a', text: '#ffffff', dim: '#a1a1a8',
-  accent: '#ff6a33', accentText: '#ff8a5c', onAccent: '#1c0a02', tint: '#3a1c10', red: '#ff6961', chart: '#ffffff',
+  dark: true, bg: '#0a1433', card: '#16244d', fill: '#22335f', line: '#2b3d6c', text: '#f3f7ff', dim: '#a9b9dc',
+  accent: '#ff7355', accentText: '#ff9a82', onAccent: '#24060a', tint: '#4a2540', red: '#ff8087', chart: '#8fc0ff',
 }
-/** The raised surfaces of sheets are one step lighter in dark mode, as on iOS. */
-const raised: Colors = { ...dark, bg: '#1c1c1e', card: '#2c2c2e', fill: '#3a3a3c', line: '#48484a' }
+export const useColors = (): Colors => (useColorScheme() === 'dark' ? dark : light)
 
-export const useColors = (sheet = false): Colors => useColorScheme() === 'dark' ? (sheet ? raised : dark) : light
+/** Colours for screens that sit inside a mountain scene, whatever the system appearance. */
+export const sceneColors = (l: LightName): Colors => ({
+  dark: true, bg: LIGHTS[l].trees[2], card: 'rgba(255,255,255,0.09)', fill: 'rgba(255,255,255,0.15)', line: 'rgba(255,255,255,0.14)',
+  text: '#ffffff', dim: 'rgba(255,255,255,0.74)', accent: '#ff7355', accentText: '#ffa48f', onAccent: '#24060a', tint: '#4a2540', red: '#ffa0a5', chart: '#ffffff',
+})
 
-export const rounded = Platform.select({ ios: 'ui-rounded', default: undefined })
+export const display = 'BigShoulders_900Black'
+export const numerals = 'BigShoulders_800ExtraBold'

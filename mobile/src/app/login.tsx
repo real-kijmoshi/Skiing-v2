@@ -1,14 +1,19 @@
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Path } from 'react-native-svg'
+import { StatusBar } from 'expo-status-bar'
 import { lastServer, parseServer } from '../lib/account'
 import { signIn } from '../lib/api'
-import { Button, Field, Group, T } from '../ui/parts'
-import { useColors } from '../ui/theme'
+import { lightAt } from '../lib/mountain'
+import { Button, ColorsContext, Field, Group, T } from '../ui/parts'
+import { Scene } from '../ui/Scene'
+import { Snow } from '../ui/Snow'
+import { sceneColors } from '../ui/theme'
 
 export default function Login() {
-  const c = useColors()
+  const light = lightAt(Date.now())
+  const c = sceneColors(light)
+  const { width, height } = useWindowDimensions()
   const inset = useSafeAreaInsets()
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -28,18 +33,14 @@ export default function Login() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: '#10241f' }}>
-      <ScrollView keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={{ flexGrow: 1 }}>
-        <View style={[styles.hero, { paddingTop: inset.top }]}>
-          <Svg width="100%" height="100%" viewBox="0 0 400 220" preserveAspectRatio="xMidYMax slice">
-            <Path d="M0 160 70 92l34 26 62-84 44 58 30-26 70 84 40-30 50 46v54H0z" fill="#2a4a42" />
-            <Path d="M0 200 90 128l50 30 70-92 60 78 40-22 90 70v28H0z" fill={c.bg} />
-            <Path d="M210 66c10 30-34 38-14 62s56 20 38 48-60 14-66 44" fill="none" stroke="#ff5a1f" strokeWidth={4} strokeLinecap="round" strokeDasharray="1 9" />
-          </Svg>
-        </View>
-        <View style={[styles.form, { backgroundColor: c.bg, paddingBottom: inset.bottom + 20 }]}>
-          <View style={styles.width}>
-            <T kind="title">{creating ? 'Create your account' : 'Ski together, even when you split up'}</T>
+    <ColorsContext value={c}>
+      <StatusBar style="light" />
+      <View style={StyleSheet.absoluteFill}><Scene width={width} height={height} seed={3} light={light} summit={0.29} runs={7} /></View>
+      <Snow />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.fill}>
+        <ScrollView keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={[styles.page, { paddingTop: inset.top + 24, paddingBottom: inset.bottom + 14 }]}>
+          <T kind="display" color="#fff" accessibilityRole="header" style={styles.title}>{creating ? 'Join the\nmountain' : 'Split up.\nStay together.'}</T>
+          <View style={[styles.width, { backgroundColor: c.bg }]}>
             <Group>
               <Field label="Name" value={name} onChangeText={setName} textContentType="username" autoComplete="username" autoCapitalize="none" autoCorrect={false} maxLength={24} returnKeyType="next" />
               <Field label={creating ? 'Password, at least 8 characters' : 'Password'} value={password} onChangeText={setPassword} secureTextEntry
@@ -51,9 +52,12 @@ export default function Login() {
             <Button kind="plain" title={creating ? 'I already have an account' : 'Create an account'} onPress={() => { setCreating(!creating); setError('') }} />
             {!editServer && <Button kind="plain" title="Use another server" onPress={() => setEditServer(true)} />}
           </View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </ColorsContext>
   )
 }
-const styles = StyleSheet.create({ hero: { flex: 1, minHeight: 200 }, form: { paddingHorizontal: 20, marginTop: -1 }, width: { gap: 14, width: '100%', maxWidth: 480, alignSelf: 'center' } })
+const styles = StyleSheet.create({
+  fill: { flex: 1 }, page: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 12, gap: 180 }, title: { paddingHorizontal: 10 },
+  width: { gap: 8, padding: 14, borderRadius: 34, borderCurve: 'continuous', width: '100%', maxWidth: 480, alignSelf: 'center' },
+})

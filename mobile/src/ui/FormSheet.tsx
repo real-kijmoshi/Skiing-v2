@@ -4,7 +4,7 @@ import { Screen } from './Screen'
 
 /** The body of a sheet with a few fields and one action. */
 export function FormSheet({ children, action, disabled, danger, onSubmit }: { children: ReactNode; action: string; disabled?: boolean; danger?: boolean; onSubmit: () => Promise<void> }) {
-  return <Screen sheet><Inner action={action} disabled={disabled} danger={danger} onSubmit={onSubmit}>{children}</Inner></Screen>
+  return <Screen><Inner action={action} disabled={disabled} danger={danger} onSubmit={onSubmit}>{children}</Inner></Screen>
 }
 function Inner({ children, action, disabled, danger, onSubmit }: Parameters<typeof FormSheet>[0]) {
   const c = useC()

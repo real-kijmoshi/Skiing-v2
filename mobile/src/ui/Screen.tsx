@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native'
-import { SheetContext, useC } from './parts'
+import { useC } from './parts'
 
-export function Screen({ children, refresh, sheet = false }: { children: ReactNode; refresh?: () => Promise<void>; sheet?: boolean }) {
-  return <SheetContext value={sheet}><Body refresh={refresh}>{children}</Body></SheetContext>
-}
-function Body({ children, refresh }: { children: ReactNode; refresh?: () => Promise<void> }) {
+/** A plain page or sheet. */
+export function Screen({ children, refresh }: { children: ReactNode; refresh?: () => Promise<void> }) {
   const c = useC()
   const [busy, setBusy] = useState(false)
   return (

@@ -54,7 +54,7 @@
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android.png",
-        "backgroundColor": "#10241f"
+        "backgroundColor": "#0b4fb3"
       },
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -75,9 +75,9 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icon-android.png",
+          "image": "./assets/splash.png",
           "imageWidth": 220,
-          "backgroundColor": "#10241f"
+          "backgroundColor": "#0c2a47"
         }
       ],
       [

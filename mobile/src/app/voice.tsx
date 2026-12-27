@@ -15,7 +15,7 @@ const TOGGLES: [Switches & keyof Settings, string, string][] = [
 export default function VoiceSettings() {
   const s = settings.useValue()
   return (
-    <Screen sheet>
+    <Screen>
       <Group title="Your coach">
         {(Object.keys(COACHES) as CoachId[]).map((id) => <Row key={id} title={COACHES[id].name} detail={COACHES[id].focus} selected={s.coach === id} onPress={() => settings.change({ coach: id })} />)}
       </Group>
