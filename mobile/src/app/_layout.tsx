@@ -6,7 +6,7 @@ import { account } from '../lib/account'
 import { outbox } from '../lib/outbox'
 import { recorder } from '../lib/recorder'
 import { session } from '../lib/session'
-import { useColors } from '../ui/theme'
+import { GLASS, useColors } from '../ui/theme'
 
 export default function Root() {
   const c = useColors()
@@ -35,7 +35,7 @@ export default function Root() {
             <Stack.Screen name="day/[id]" options={{ headerShown: true }} />
             <Stack.Screen name="pistes" options={{ headerShown: true }} />
             {/* Half a sheet, so the mountain above it stays in view and can still be turned. */}
-            <Stack.Screen name="slope" options={{ ...tall, sheetAllowedDetents: [0.46, 0.94], sheetLargestUndimmedDetentIndex: 0 }} />
+            <Stack.Screen name="slope" options={{ ...tall, sheetAllowedDetents: [0.46, 0.94], sheetLargestUndimmedDetentIndex: 0, contentStyle: { backgroundColor: GLASS.bg } }} />
             <Stack.Screen name="places" options={tall} />
             <Stack.Screen name="summary/[id]" options={{ animation: 'fade', animationDuration: 320 }} />
             <Stack.Screen name="ride" options={{ animation: 'slide_from_bottom', gestureDirection: 'vertical' }} />

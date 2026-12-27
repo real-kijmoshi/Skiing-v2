@@ -4,7 +4,9 @@ import { Camera, GeoJSONSource, Layer, Map, Marker, RasterSource, type CameraRef
 import { frame } from '../lib/camera'
 import { initials } from '../lib/format'
 import { Avatar, Cursor } from './parts'
-import { framing, PISTE_COLORS, PISTES, SIGNAL, type MapHandle, type MapProps } from './map-types'
+import { evened, paceOf } from '../lib/pace'
+import type { Leg } from '../lib/timeline'
+import { framing, PISTE_COLORS, PISTES, type MapHandle, type MapProps } from './map-types'
 
 /** OpenStreetMap with OpenSnowMap's pistes and lifts, for Android. Needs no Google key. */
 const STYLE = {
@@ -15,6 +17,12 @@ const STYLE = {
   layers: [{ id: 'osm', type: 'raster' as const, source: 'osm' }],
 }
 
+/** A run in short pieces, each in the colour of its speed. */
+function byPace(points: Leg['points']) {
+  const speeds = evened(points), pieces = []
+  for (let i = 0; i < points.length - 1; i += 5) pieces.push({ color: paceOf(speeds[Math.min(points.length - 1, i + 2)]!), points: points.slice(i, i + 6) })
+  return pieces
+}
 export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, scene, inset, around, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
   const camera = useRef<CameraRef>(null)
   const ready = useRef(false)
@@ -22,7 +30,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   const { width, height } = useWindowDimensions()
   const lines = useMemo(() => ({
     type: 'FeatureCollection' as const,
-    features: legs.filter((l) => l.points.length > 1).flatMap((l) => [{ color: l.kind === 'run' ? SIGNAL : '#5b6579', points: l.points }].map((s) => ({
+    features: legs.filter((l) => l.points.length > 1).flatMap((l) => (l.kind === 'run' ? byPace(l.points) : [{ color: '#5b6579', points: l.points }]).map((s) => ({
       type: 'Feature' as const, properties: { run: l.kind === 'run', color: s.color, opacity: focus !== null && focus !== l.id ? 0.25 : 1 },
       geometry: { type: 'LineString' as const, coordinates: s.points.map((f) => [f.lon, f.lat]) },
     }))),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
+import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutUp } from 'react-native-reanimated'
@@ -7,11 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Day, Difficulty, Fix, Resort, Run } from '@shared/types'
 import { account } from '../../lib/account'
 import { get, post } from '../../lib/api'
-import { clock, date, hours, initials, km, kmh, metres, runs, spoken } from '../../lib/format'
+import { clock, date, hours, initials, km, kmh, metres, people, runs } from '../../lib/format'
 import { feel } from '../../lib/haptics'
 import { FROM_ZERMATT, matterhorn } from '../../lib/home'
 import { lightAt } from '../../lib/light'
 import { goNear, place as mountainOf } from '../../lib/place'
+import { PACES } from '../../lib/pace'
 import { radio } from '../../lib/radio'
 import { recorder } from '../../lib/recorder'
 import { activityOf, myPlace, session, whereabouts } from '../../lib/session'
@@ -23,11 +24,13 @@ import { Descent } from '../../ui/Descent'
 import { PISTE_COLORS, type MapHandle } from '../../ui/map-types'
 import { Mountain } from '../../ui/Mountain'
 import { Avatar, Button, Floating, Group, Icon, Message, Row, Stats, T, tap } from '../../ui/parts'
+import { Panel, type Detent } from '../../ui/Panel'
 import { Segments } from '../../ui/Segments'
 import { Sign } from '../../ui/Sign'
 import { SkiMap } from '../../ui/SkiMap'
+import { Shade, Snow } from '../../ui/Sky'
 import { TalkButton } from '../../ui/TalkButton'
-import { colorsIn, EDGE, Lit } from '../../ui/theme'
+import { EDGE, GLASS, Lit } from '../../ui/theme'
 import { Timeline } from '../../ui/Timeline'
 
 type Tab = 'runs' | 'friends'
@@ -73,7 +76,6 @@ export default function DayScreen() {
   const inset = useSafeAreaInsets()
   const me = account.login?.id ?? 0
   const map = useRef<MapHandle>(null)
-  const page = useRef<ScrollViewInstance>(null)
   const [tab, setTab] = useState<Tab>('runs')
   const [selected, setSelected] = useState(me)
   const [busy, setBusy] = useState(false)
@@ -81,7 +83,8 @@ export default function DayScreen() {
   const [cursor, setCursor] = useState<Fix | null>(null)
   const [playing, setPlaying] = useState(false)
   const [broken, setBroken] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
+  const [detent, setDetent] = useState<Detent>(1)
+  const [cover, setCover] = useState(height * 0.54)
   const [now, tick] = useState(Date.now)
 
   useEffect(() => {
@@ -102,11 +105,11 @@ export default function DayScreen() {
   const one = legs.find((l) => l.id === focus)
   const last = legs.findLast((l) => l.kind === 'run')?.points.at(-1) ?? person?.last
   // Five minutes of sun at a time is as fine as the eye can see.
-  const moment = Math.round((cursor?.t ?? one?.startedAt ?? (tracking ? now : last?.t) ?? now) / 300_000) * 300_000
+  const moment = Math.round((cursor?.t ?? one?.startedAt ?? (tracking ? now : day && last ? (day.startedAt + last.t) / 2 : undefined) ?? now) / 300_000) * 300_000
   const light = useMemo(() => lightAt(moment, last?.lat ?? 46, last?.lon ?? 7.7), [moment, last?.lat])
-  const c = useMemo(() => colorsIn(light), [light])
+  const c = GLASS
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
-  const show = (leg: string | null) => { setPlaying(false); setFocus(leg); page.current?.scrollTo({ y: 0, animated: true }) }
+  const show = (leg: string | null) => { setPlaying(false); setFocus(leg); setDetent(1) }
   const skiedLegs = legs.filter((l) => l.kind === 'run'), place_ = skiedLegs.findIndex((l) => l.id === focus)
   const hop = (by: 1 | -1) => { const next = skiedLegs[place_ + by]; if (next) { feel.drop(); setPlaying(false); setFocus(next.id) } }
 
@@ -141,39 +144,36 @@ export default function DayScreen() {
     router.dismissTo('/')
     if (slope) { mountainOf.show(slope); router.push('/slope') }
   }
-  const ink = scrolled ? c.text : light.onSky
-  const tall = Math.round(height * (height < 700 ? 0.56 : 0.6)), clear = inset.top + 66
+  const buttons = day.endedAt ? 0 : inset.bottom + 70
 
   return (
-    <Lit value={c}><View style={[styles.fill, { backgroundColor: c.bg }]}>
-      <StatusBar style={scrolled && !light.dark ? 'dark' : 'light'} />
+    <Lit value={c}><View style={[styles.fill, { backgroundColor: light.haze }]}>
+      <StatusBar style="light" />
       <Stack.Screen options={{
-        ...HEADER, headerTintColor: ink, headerStyle: scrolled ? { backgroundColor: c.bg } : CLEAR,
-        headerTitle: () => (scrolled ? <T kind="heading" color={ink} numberOfLines={1}>{day.name}</T> : flat ? null : <View style={styles.sky}><T kind="strong" color={ink} numberOfLines={1}>{day.location ?? resort?.name ?? 'On the mountain'}</T><T kind="note" color={ink}>{cursor ? clock(cursor.t) : `${date(day.startedAt)}${last ? `, ${clock(moment)}` : ''}`}</T></View>),
+        ...HEADER, headerTintColor: '#ffffff', headerStyle: CLEAR,
+        headerTitle: () => <View style={styles.sky}><T kind="strong" color="#ffffff" numberOfLines={1}>{day.location ?? resort?.name ?? 'On the mountain'}</T><T kind="note" color="#ffffff">{cursor ? clock(cursor.t) : date(day.startedAt)}</T></View>,
         headerRight: () => <>
-          {!day.endedAt && <HeaderButton icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} color={ink} onPress={invite} />}
-          {skied && terrain !== null && !broken && <HeaderButton icon={{ ios: plain ? 'mountain.2.fill' : 'map', android: plain ? 'landscape' : 'map' }} label={plain ? 'Show the mountain' : 'Show the map'} color={ink} onPress={() => settings.change({ flat: !plain })} />}
+          {!day.endedAt && <HeaderButton icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} color="#ffffff" onPress={invite} />}
+          {skied && terrain !== null && !broken && <HeaderButton icon={{ ios: plain ? 'mountain.2.fill' : 'map', android: plain ? 'landscape' : 'map' }} label={plain ? 'Show the mountain' : 'Show the map'} color="#ffffff" onPress={() => settings.change({ flat: !plain })} />}
         </>,
       }} />
-      <ScrollView ref={page} scrollEventThrottle={32} onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > height * 0.5)} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: inset.bottom + (day.endedAt ? 40 : 120) }}>
-        {flat ? (
-          <View style={{ height: tall, overflow: 'hidden' }}>
-            <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite scene={person.id} inset={{ top: clear, bottom: 20 }} onSelect={select} />
-          </View>
-        ) : (
-          <Mountain width={width} height={tall} terrain={skied ? terrain : matterhorn()} from={skied ? undefined : FROM_ZERMATT} light={light} figure={down} label={`${spoken(down)} metres down`} legs={skied ? legs : NO_LEGS} places={names} resort={resort} members={day.endedAt || !skied ? undefined : day.members} meId={me} talkers={talk.talkers}
-            focus={focus} cursor={cursor} scene={!skied ? 'home' : person.id === me ? `day${id}` : `day${id}-${person.id}`} top={inset.top + 60} bottom={64} onSelect={select} onFocus={show} onFail={() => setBroken(true)} />
-        )}
-        <View style={styles.page}>
+      {flat ? <><SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite scene={person.id} inset={{ top: inset.top + 50, bottom: cover }} onSelect={select} /><Shade width={width} height={inset.top + 130} /></>
+        : <Mountain full width={width} height={height} terrain={skied ? terrain : matterhorn()} from={skied ? undefined : FROM_ZERMATT} light={light} figure="" legs={skied ? legs : NO_LEGS} places={names} resort={resort} members={day.endedAt || !skied ? undefined : day.members} meId={me} talkers={talk.talkers}
+          focus={focus} cursor={cursor} scene={!skied ? 'home' : person.id === me ? `day${id}` : `day${id}-${person.id}`} top={inset.top + 56} bottom={cover} onSelect={select} onFocus={show} onFail={() => setBroken(true)} />}
+      <Panel detent={detent} onDetent={setDetent} onCover={setCover} foot={buttons || inset.bottom} head={<>
           <View style={styles.title}>
             <Animated.View key={cursor ? 'at' : focus ?? 'day'} entering={FadeIn.duration(180)} exiting={FadeOut.duration(80)} style={[styles.grow, styles.row]}>
               {cursor ? <Now at={cursor} leg={legs.find((l) => cursor.t >= l.startedAt && cursor.t <= l.endedAt)} names={names} /> : one?.run ? <>
                 <Pressable disabled={!place} accessibilityRole="button" accessibilityLabel={place && `About ${place.name}`} onPress={() => { tap(); visit(place!.all[0]) }} style={({ pressed }) => pressed && styles.off}><Sign size={56} label={place?.sign ?? (place ? place.name[0]! : String(one.run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} /></Pressable>
-                <View style={styles.grow}><T kind="title"  numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small" numberOfLines={1}>{clock(one.startedAt)}, {flat ? `${metres(one.run.vertical)} m down` : `${km(one.run.distance)} km`}, up to {kmh(one.run.maxSpeed)} km/h</T></View>
-              </> : <View style={styles.grow}><T kind="title" numberOfLines={day.name.length > 26 ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">{day.name}</T><T kind="small" numberOfLines={1}>{s.runs ? [person.id !== me && person.username, `${flat ? `${metres(s.vertical)} ` : ''}metres down`, runs(s.runs), `up to ${kmh(s.maxSpeed)} km/h`].filter(Boolean).join(', ') : day.endedAt ? 'No runs that day' : 'No runs yet'}</T></View>}
+                <View style={styles.grow}><T kind="title"  numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small" numberOfLines={1}>Run {one.run.n}, {clock(one.startedAt)}</T></View>
+              </> : <View style={styles.grow}><T kind="title" numberOfLines={day.name.length > 26 ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">{day.name}</T><T kind="small" numberOfLines={1}>{s.runs ? [person.id !== me && person.username, `${hours(s.skiTime).join(' ')} on skis`, day.members.length > 1 && people(day.members.length)].filter(Boolean).join(', ') : day.endedAt ? 'No runs that day' : 'No runs yet'}</T></View>}
             </Animated.View>
             {!cursor && one && <Pressable accessibilityRole="button" accessibilityLabel="Back to the whole day" hitSlop={6} onPress={() => { tap(); show(null) }} style={styles.round}><Icon name={{ ios: 'xmark', android: 'close' }} size={22} /></Pressable>}
           </View>
+          {s.runs > 0 && <View style={styles.figures}>
+            {(one?.run ? [[metres(down), 'm down'], [km(one.run.distance), 'km'], [String(kmh(one.run.maxSpeed)), 'km/h top']] : [[metres(down), 'm down'], [String(s.runs), s.runs === 1 ? 'run' : 'runs'], [String(kmh(s.maxSpeed)), 'km/h top'], [km(s.distance), 'km']]).map(([v, unit]) => <View key={unit} accessible><T kind="number" style={styles.figure}>{v}</T><T kind="note" dim>{unit}</T></View>)}
+          </View>}
+        </>}>
           {notice && (
             <Pressable disabled={!problem} accessibilityRole={problem ? 'button' : undefined} accessibilityHint={problem ? 'Opens Settings' : undefined} onPress={() => void Linking.openSettings()}>
               <T kind="small" accessibilityLiveRegion="polite" color={problem ? c.red : c.dim}>{notice}</T>
@@ -181,6 +181,7 @@ export default function DayScreen() {
           )}
           {skiedLegs.length > 0 && <View style={styles.chart}>
             <Descent legs={legs} places={names} focus={one ? focus : null} playing={playing} onCursor={setCursor} onFocus={(leg) => { setPlaying(false); setFocus(leg) }} onEnd={() => setPlaying(false)} />
+            <Paces />
             <View style={styles.tools}>
               <Tool icon={playing ? { ios: 'pause.fill', android: 'pause' } : { ios: 'play.fill', android: 'play_arrow' }} title={playing ? 'Pause' : 'Relive it'} label={playing ? 'Pause the replay' : one ? 'Replay this run on the mountain' : 'Replay the day on the mountain'} onPress={() => setPlaying(!playing)} />
               {one ? <View style={styles.hops}>
@@ -191,14 +192,13 @@ export default function DayScreen() {
             </View>
           </View>}
           <Segments<Tab> options={[['runs', 'Pistes'], ['friends', day.members.length > 1 ? `Friends ${day.members.length - 1}` : 'Friends']]} value={tab} onChange={setTab} />
-          {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={(m) => { select(m); page.current?.scrollTo({ y: 0, animated: true }) }} /> : <>
+          {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={(m) => { select(m); setDetent(1) }} /> : <>
             {legs.length ? <Timeline legs={legs} places={names} focus={focus} onFocus={show} /> : <Message>{day.endedAt ? 'No runs on this day. That happens, and the day still counts.' : 'No runs yet. A run counts once you have dropped 30 metres.'}</Message>}
-            {skiedLegs.length > 0 && <Stats items={[['Distance', km(s.distance), 'km'], ['Skiing', ...hours(s.skiTime)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined]]} />}
+            {skiedLegs.length > 0 && <Stats items={[['On skis', ...hours(s.skiTime)], ['Jumps', String(s.jumps)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined]]} />}
             {resort && resort.pistes.length > 0 && <ResortCard resort={resort} names={names} onOpen={() => visit()} />}
             <Button kind="tinted" icon={{ ios: 'headphones', android: 'headphones' }} title="Ask your coach" onPress={() => router.push('/coach')} />
           </>}
-        </View>
-      </ScrollView>
+      </Panel>
       {(speaking.length > 0 || news) && (
         <Animated.View entering={FadeInUp.duration(200)} exiting={FadeOutUp.duration(150)} pointerEvents="none" style={[styles.news, { top: inset.top + 58 }]}>
           <Floating style={styles.newsBox}>
@@ -208,13 +208,18 @@ export default function DayScreen() {
         </Animated.View>
       )}
       {!day.endedAt && (
-        <View style={[styles.controls, { backgroundColor: c.bg, paddingBottom: inset.bottom + 8 }]}>
+        <View style={[styles.controls, { paddingBottom: inset.bottom + 8 }]}>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}><Snow color={GLASS.bg} width={width} height={inset.bottom + 100} /></View>
           <TalkButton disabled={!connected} />
           <Button title={tracking ? 'Stop' : 'Start'} kind={tracking ? 'tinted' : 'filled'} busy={busy} accessibilityLabel={tracking ? 'Stop tracking' : 'Start tracking'} style={styles.control} onPress={toggleTracking} />
         </View>
       )}
     </View></Lit>
   )
+}
+/** What the colours of the line mean. */
+function Paces() {
+  return <View accessible accessibilityLabel="The line goes from green where you were slow to red where you were fast" style={styles.paces}><T kind="note" dim>slow</T>{PACES.map((p) => <View key={p} style={[styles.pace, { backgroundColor: p }]} />)}<T kind="note" dim>fast</T></View>
 }
 /** Where the replay is, in the place of the title. */
 function Now({ at, leg, names }: { at: Fix; leg?: Leg; names: Map<string, Place> }) {
@@ -225,7 +230,7 @@ function Now({ at, leg, names }: { at: Fix; leg?: Leg; names: Map<string, Place>
   </>
 }
 function Tool({ icon, title, label, onPress }: { icon: React.ComponentProps<typeof Icon>['name']; title: string; label: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={{ left: 8, right: 8 }} onPress={() => { tap(); onPress() }} style={({ pressed }) => [styles.tool, pressed && styles.off]}><Icon name={icon} size={18} color="#f23a0f" /><T kind="strong">{title}</T></Pressable>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={{ left: 8, right: 8 }} onPress={() => { tap(); onPress() }} style={({ pressed }) => [styles.tool, pressed && styles.off]}><Icon name={icon} size={16} /><T kind="strong">{title}</T></Pressable>
 }
 const CLEAR = { backgroundColor: 'transparent' }
 const HEADER = { headerTransparent: true, headerShadowVisible: false, headerTitleAlign: 'center', headerBackButtonDisplayMode: 'minimal' } as const
@@ -283,10 +288,10 @@ function ResortCard({ resort, names, onOpen }: { resort: Resort; names: Map<stri
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 }, grow: { flex: 1 }, loading: { flex: 1, justifyContent: 'center' }, page: { paddingHorizontal: EDGE, gap: 24, marginTop: -34 }, title: { flexDirection: 'row', alignItems: 'center', minHeight: 66 }, row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  chart: { gap: 6 }, tools: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tool: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }, hops: { flexDirection: 'row', alignItems: 'center', marginRight: -10 }, of: { minWidth: 64, textAlign: 'center' }, off: { opacity: 0.35 }, speed: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
+  fill: { flex: 1 }, grow: { flex: 1 }, loading: { flex: 1, justifyContent: 'center' }, title: { flexDirection: 'row', alignItems: 'center', minHeight: 60 }, figures: { flexDirection: 'row', justifyContent: 'space-between' }, figure: { fontSize: 40, lineHeight: 42, fontVariant: ['tabular-nums'] }, paces: { flexDirection: 'row', alignItems: 'center', gap: 4 }, pace: { width: 16, height: 4, borderRadius: 2 }, row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  chart: { gap: 10 }, tools: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tool: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: GLASS.fill }, hops: { flexDirection: 'row', alignItems: 'center', marginRight: -10 }, of: { minWidth: 64, textAlign: 'center' }, off: { opacity: 0.35 }, speed: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
   sky: { alignItems: 'center' }, icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 13 }, newsText: { flexShrink: 1 },
-  controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: EDGE, paddingTop: 10 }, control: { flex: 1 },
+  controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: EDGE, paddingTop: 32 }, control: { flex: 1 },
   resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 20, paddingVertical: 6 }, sign: { alignItems: 'center', gap: 4 },
 })

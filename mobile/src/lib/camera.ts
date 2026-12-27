@@ -7,10 +7,11 @@ export interface Frame { width: number; height: number; top: number; right: numb
 /** Apple Maps shows about 30 degrees from the bottom to the top of the screen. */
 const HALF = Math.tan((15 * Math.PI) / 180)
 const NORTH = 111_195
-const rad = (d: number) => (d * Math.PI) / 180
+const rad = (d: number) => { 'worklet'; return (d * Math.PI) / 180 }
 
 /** Where a point lands on the screen, in points, seen by a tilted camera aimed at `v`. */
 export function project(p: Point, v: View, width: number, height: number) {
+  'worklet' // Signs follow the camera from the UI thread.
   const h = rad(v.heading), t = rad(v.pitch)
   const e = (p.lon - v.lon) * NORTH * Math.cos(rad(v.lat)), n = (p.lat - v.lat) * NORTH, u = (p.alt ?? v.ground) - v.ground
   const ahead = e * Math.sin(h) + n * Math.cos(h)
@@ -61,6 +62,36 @@ export function sees(v: View, t: Terrain, lat: number, lon: number) {
   return true
 }
 
+/** How much of the lower corners of the screen lies past the edge of the map, as a share of its size. */
+export function beyond(v: View, t: Terrain, width: number, height: number) {
+  const p = rad(v.pitch), h = rad(v.heading), k = (1 - (2 * v.drop) / height) * HALF
+  const ahead = (-k * v.distance) / (Math.cos(p) + k * Math.sin(p)), side = ((v.distance + ahead * Math.sin(p)) * HALF * width) / height
+  let out = 0
+  for (const right of [-side, side]) {
+    const y = (v.lat + (ahead * Math.cos(h) - right * Math.sin(h)) / NORTH - t.south) / (t.north - t.south), x = (v.lon + (ahead * Math.sin(h) + right * Math.cos(h)) / (NORTH * Math.cos(rad(v.lat))) - t.west) / (t.east - t.west)
+    out = Math.max(out, 0.05 - y, y - 0.95, 0.05 - x, x - 0.95)
+  }
+  return out
+}
+/** Slides the mountain under a finger: whatever it holds stays below it. The camera keeps over the ground and out of it. */
+export function slide(v: View, dx: number, dy: number, t: Terrain, height: number): View {
+  const metres = (v.distance * HALF * 2) / height, h = rad(v.heading), right = -dx * metres, ahead = (dy * metres) / Math.max(0.36, Math.cos(rad(v.pitch)))
+  const edge = 0.12, y = (t.north - t.south) * edge, x = (t.east - t.west) * edge
+  const lat = Math.max(t.south + y, Math.min(t.north - y, v.lat + (ahead * Math.cos(h) - right * Math.sin(h)) / NORTH))
+  const lon = Math.max(t.west + x, Math.min(t.east - x, v.lon + (ahead * Math.sin(h) + right * Math.cos(h)) / (NORTH * Math.cos(rad(v.lat)))))
+  return lift({ ...v, lat, lon }, t)
+}
+/** Looks down more steeply where the camera would otherwise stand inside a mountain. */
+export function lift(v: View, t: Terrain): View {
+  let pitch = v.pitch
+  for (; pitch > 20; pitch -= 2) {
+    const h = rad(v.heading), back = Math.sin(rad(pitch)) * v.distance
+    const lat = v.lat - (Math.cos(h) * back) / NORTH, lon = v.lon - (Math.sin(h) * back) / (NORTH * Math.cos(rad(v.lat)))
+    if (lat > t.north || lat < t.south || lon < t.west || lon > t.east || heightAt(t, lat, lon) + 150 < v.ground + Math.cos(rad(pitch)) * v.distance) break
+  }
+  return pitch === v.pitch ? v : { ...v, pitch }
+}
+
 /** The height on the screen of the ridge against the sky: its top, and its average across the middle. */
 export function skyline(v: View, t: Terrain, width: number, height: number): { top: number; mean: number } {
   const tops = new Array<number>(12).fill(height), step = Math.max(1, Math.round(t.width / 50))
@@ -73,18 +104,24 @@ export function skyline(v: View, t: Terrain, width: number, height: number): { t
 }
 
 /** Tries a few places to stand and takes the one that sees the most of the track, with the ridge near `ridge` on the screen. */
-export function compose(all: Point[], t: Terrain, f: Frame, ridge: number): View {
+export function compose(all: Point[], t: Terrain, f: Frame, ridge: number, full = false): View {
   const points = all.map((p) => ({ lat: p.lat, lon: p.lon, alt: heightAt(t, p.lat, p.lon) }))
   const some = points.filter((_, i) => i % Math.ceil(points.length / 40) === 0)
   let best: View | null = null, most = -Infinity
-  for (const turn of [0, -35, 35, -70, 70, -110, 110, 180]) for (const pitch of [80, 75, 70, 64]) {
+  for (const turn of [0, -35, 35, -70, 70, -110, 110, 180]) for (const pitch of full ? [70, 64, 58, 52, 46] : [80, 75, 70, 64]) {
     const v = frame(points, f, pitch, turn)
     const low = Math.max(...some.map((p) => project(p, v, f.width, f.height).y))
     // Slides the whole picture until the ridge is where the design wants it, as far as the track allows.
     const flat = skyline(v, t, f.width, f.height)
-    v.drop = Math.max(-90, Math.min(ridge - flat.mean, f.height - f.bottom + 14 - low, 170))
+    // On a full screen the track stands in the middle, and the sky takes no more than the title needs.
+    v.drop = full ? Math.max(-80, Math.min(0, ridge + f.height * 0.1 - flat.mean)) : Math.max(-90, Math.min(ridge - flat.mean, f.height - f.bottom + 14 - low, 170))
     const sky = { top: flat.top + v.drop, mean: flat.mean + v.drop }
     const seen = some.filter((p) => sees(v, t, p.lat, p.lon)).length / some.length
+    if (full) {
+      const score = seen * 3 - beyond(v, t, f.width, f.height) * 6 - Math.max(0, sky.mean - ridge - f.height * 0.1) / f.height * 6 - Math.abs(pitch - 60) / 60 - Math.abs(turn) / 200
+      if (score > most) { most = score; best = lift(v, t) }
+      continue
+    }
     // A peak far above the average ridge would hide what stands behind it.
     const score = seen * 3 - Math.abs(sky.mean - ridge) / f.height * 11 - Math.max(0, ridge - f.height * 0.04 - sky.top) / f.height * 30 - Math.abs(turn) / 200
     if (score > most) { most = score; best = v }

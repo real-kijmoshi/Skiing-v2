@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
-import Svg, { Circle, ClipPath, Defs, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
+import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
 import { distance } from '@shared/geo'
 import type { Fix } from '@shared/types'
 import { kmh, metres } from '../lib/format'
 import { feel } from '../lib/haptics'
+import { paceOf } from '../lib/pace'
 import { calm, type Leg } from '../lib/timeline'
 import type { Place } from '../lib/track'
 import { PISTE_COLORS, SIGNAL } from './map-types'
@@ -78,6 +79,7 @@ export function Descent({ legs, places, focus, playing, onCursor, onFocus, onEnd
     const go = (q: { x: number; y: number }, i: number, dy: number) => `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${(q.y + dy).toFixed(1)}`
     const raw = few.map((q) => q.v), top = raw.indexOf(Math.max(...raw)), peak = few[top]!
     return {
+      paces: v.map(paceOf),
       peak: { x: peak.x, y: peak.y, v: p.leg.run?.maxSpeed ?? v[top]!, text: peak.x > right - 90 ? { x: right, y: Math.min(...few.filter((q) => q.x > right - 86).map((q) => q.y)) - 14, end: true } : { x: peak.x + 14, y: peak.y - 8, end: false } },
       line: few.map((q, i) => go(q, i, -half[i]!)).join('') + few.map((q, i) => ({ q, i })).reverse().map(({ q, i }) => go(q, 1, half[i]!)).join('') + 'Z',
       ground: few.map((q, i) => go(q, i, 0)).join('') + `L${few.at(-1)!.x} ${H}L${few[0]!.x} ${H}Z`,
@@ -131,10 +133,10 @@ export function Descent({ legs, places, focus, playing, onCursor, onFocus, onEnd
           <Svg width={width} height={H}>
             {d.rules.map((a) => <Line key={a} x1={LEFT - 8} x2={width} y1={d.y(a)} y2={d.y(a)} stroke={c.line} strokeWidth={1} />)}
             {slope ? <>
-              <Defs><ClipPath id="done"><Rect x={0} y={0} width={at?.x ?? width} height={H} /></ClipPath></Defs>
+              <Defs><LinearGradient id="pace" gradientUnits="userSpaceOnUse" x1={LEFT} y1={0} x2={right} y2={0}>{slope.paces.map((p, i) => <Stop key={i} offset={i / (slope.paces.length - 1)} stopColor={p} />)}</LinearGradient><ClipPath id="done"><Rect x={0} y={0} width={at?.x ?? width} height={H} /></ClipPath></Defs>
               <Path d={slope.ground} fill={c.fill} />
               <Path d={slope.line} fill={c.text} opacity={0.22} />
-              <G clipPath="url(#done)"><Path d={slope.line} fill={SIGNAL} /></G>
+              <G clipPath="url(#done)"><Path d={slope.line} fill="url(#pace)" /></G>
               {!at && <><Circle cx={slope.peak.x} cy={slope.peak.y} r={4} fill="#ffffff" /><SvgText x={slope.peak.text.x} y={Math.max(24, slope.peak.text.y)} textAnchor={slope.peak.text.end ? 'end' : 'start'} fontFamily={FONT.sign} fontSize={26} fill={c.text}>{`${kmh(slope.peak.v)} km/h`}</SvgText></>}
             </> : d.parts.map((p) => {
               if (p.leg.kind !== 'run') return <Line key={p.leg.id} x1={p.from} x2={p.from + p.w} y1={d.y(p.pts[0]!.alt!)} y2={d.y(p.pts.at(-1)!.alt!)} stroke={c.text} strokeWidth={1.25} strokeLinecap="round" strokeDasharray={p.leg.kind === 'break' ? '1 4' : undefined} opacity={passed(p.leg) ? 0.45 : 0.15} />

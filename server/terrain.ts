@@ -5,7 +5,7 @@ import type { Terrain } from '../shared/terrain.js'
 const SIZE = 256
 const M = 111_195
 /** Points along each side of the answer. */
-const GRID = 448
+const GRID = 512
 const PAUSE = 5 * 60_000
 
 interface Box { north: number; south: number; west: number; east: number }
@@ -32,11 +32,11 @@ export class Terrains {
     const reach = Math.max(track.north - track.south, (track.east - track.west) * squeeze) / 2 * M
     if (reach > 25_000 || Math.abs(lat) > 75) return null
     // Steps of 2 km, so that a day in progress doesn't ask for a new map after every run.
-    const half = Math.max(9000, Math.ceil((reach + 6500) / 2000) * 2000)
+    const half = Math.max(9000, Math.ceil((reach + 8500) / 2000) * 2000)
     const box = { north: lat + half / M, south: lat - half / M, west: lon - half / M / squeeze, east: lon + half / M / squeeze }
     if (Date.now() < this.pausedUntil) return null
     try {
-      return await this.sample(box, half > 14_000 ? 11 : 12)
+      return await this.sample(box, half > 16_000 ? 11 : 12)
     } catch (e) {
       console.error('Terrain:', (e as Error).message)
       this.pausedUntil = Date.now() + PAUSE

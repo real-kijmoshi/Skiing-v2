@@ -13,12 +13,16 @@ import { PISTE_COLORS } from '../ui/map-types'
 import { Avatar, Group, Message, Row, Stats, T, useC } from '../ui/parts'
 import { Sheet } from '../ui/Sheet'
 import { Sign } from '../ui/Sign'
+import { GLASS, Lit } from '../ui/theme'
 
 const KIND = { green: 'Green piste', blue: 'Blue piste', red: 'Red piste', black: 'Black piste', freeride: 'Freeride route', unknown: 'Piste' }
 const DAY = 86_400_000
 
 /** One piste as a place: what it is like, when it has sun, and who of you has been down it. */
 export default function SlopeSheet() {
+  return <Lit value={GLASS}><About /></Lit>
+}
+function About() {
   const { slope: name } = place.useValue()
   // It keeps its piste while it slides away.
   const [kept, keep] = useState(name)

@@ -3,12 +3,13 @@
 A ski day app for you and your friends: a native app for iPhone and Android, plus a web app that runs in any browser.
 The apps need the server below, which you host yourself.
 
-- **The mountain, now**: open the app on the real terrain in 3D, in the light it has at this hour. Tap a sign to fly to that piste
+- **The mountain, now**: open the app on the real terrain in 3D, over the whole screen, in the light it has at this hour. Move it like a map:
+  one finger to slide, two to turn, tilt and zoom. Everything else is in a panel you pull up over it. Tap a sign to fly to that piste
   and see how steep it is, when it has sun, which lift goes there and when you skied it. Friends stand where they are
 - **Look around anywhere**: 30 well-known mountains, or wherever you are standing
 - **Weather up there**: temperature, wind, new snow and the next hours
 - **Every piste**: search them, or list the ones you haven't skied yet or that are in the sun
-- **Your metres behind your mountain**: in the phone apps each day is the real terrain in 3D, lit by the sun as it stood on your last run, with the metres you skied behind the ridge
+- **A logbook of mountains**: in the phone apps each day opens on the terrain it happened on, in the light of that day, with your line in the colours of your speed: green for slow, red for fast
 - **Relive it**: slide along the day and the sun, your line and the metres follow. Open one run to see its real slope and where you were fastest
 - **Your day in short**: when you stop, the day is told in a few pages: how far down, how fast, the longest run, and how it compares with your own earlier days
 - **Made for gloves**: big figures while you ski, and you hold the button to stop, so a sleeve can't end your day
@@ -80,7 +81,7 @@ The app is in `mobile/`: one Expo (React Native) codebase with native controls o
 | | iPhone | Android |
 | --- | --- | --- |
 | Tabs, titles, search and sheets | The system's own, light or dark | The system's own, light or dark |
-| Mountain | Real terrain drawn by the app. Your line is orange and gets wider with speed | Same |
+| Mountain | Real terrain drawn by the app. It fills the screen. Your line is coloured by speed and gets wider with it | Same |
 | Map, one tap away | Apple's 3D satellite map | OpenStreetMap, tilted but flat |
 | Ski day | Mountain, replay and the pistes and lifts you took, with their real names and numbers | Same |
 | Phone locked | Tracks in the background, with a Live Activity on the Lock Screen and in the Dynamic Island | Tracks in the background, with a notification |

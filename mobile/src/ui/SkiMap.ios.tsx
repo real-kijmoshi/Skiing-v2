@@ -5,6 +5,7 @@ import type { Fix, Resort } from '@shared/types'
 import { frame } from '../lib/camera'
 import { initials } from '../lib/format'
 import { Avatar, Cursor, T } from './parts'
+import { evened, paceOf } from '../lib/pace'
 import { framing, PISTE_COLORS, PISTES, SIGNAL, type MapHandle, type MapProps } from './map-types'
 
 const at = (line: [number, number][]) => line.map(([latitude, longitude]) => ({ latitude, longitude }))
@@ -22,7 +23,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   const ready = useRef(false)
   const placed = useRef<string | number | null>(null)
   const { width, height } = useWindowDimensions()
-  const lines = useMemo(() => legs.filter((l) => l.points.length > 1).map((l) => ({ id: l.id, run: l.kind === 'run', at: coords(l.points) })), [legs])
+  const lines = useMemo(() => legs.filter((l) => l.points.length > 1).map((l) => ({ id: l.id, run: l.kind === 'run', at: coords(l.points), colors: l.kind === 'run' ? evened(l.points).map(paceOf) : undefined })), [legs])
 
   function show(animated: boolean) {
     const places = around ?? framing(members, legs, focus)
@@ -50,7 +51,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
         return <Fragment key={l.id}>
           {l.run ? <>
             {!faint && <Polyline coordinates={l.at} strokeColor="#ffffff" strokeWidth={focus ? 10 : 7} zIndex={3} lineJoin="round" />}
-            <Polyline coordinates={l.at} strokeColor={SIGNAL + (faint ? '50' : 'ff')} strokeWidth={focus && !faint ? 7 : 4.5} zIndex={4} lineJoin="round" />
+            <Polyline coordinates={l.at} strokeColor={SIGNAL + (faint ? '50' : 'ff')} strokeColors={faint ? undefined : l.colors} strokeWidth={focus && !faint ? 7 : 4.5} zIndex={4} lineJoin="round" />
           </> : <Polyline coordinates={l.at} strokeColor={faint ? '#ffffff40' : '#ffffffc0'} strokeWidth={2} lineDashPattern={[6, 5]} zIndex={2} />}
         </Fragment>
       })}

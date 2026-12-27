@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
 import { feel } from '../lib/haptics'
-import { FONT, useColors, type Colors } from './theme'
+import { FONT, GLASS, Lit, useColors, type Colors } from './theme'
+import { Glass } from './Glass'
 import { Sign } from './Sign'
 
 type SymbolName = SymbolViewProps['name']
@@ -53,8 +54,11 @@ export function Button({ title, icon, kind = 'filled', busy, disabled, style, on
 
 /** Something that has to be read on top of a map. */
 export function Floating({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const c = useC()
-  return <View style={[styles.floating, { backgroundColor: c.bg }, style]}>{children}</View>
+  return <Lit value={GLASS}><View style={[styles.floating, style]}><Glass />{children}</View></Lit>
+}
+/** A round button on the mountain. */
+export function FloatingButton({ icon, label, onPress }: { icon: SymbolName; label: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={() => { tap(); onPress() }} style={({ pressed }) => pressed && styles.pressed}><Floating style={styles.roundButton}><Icon name={icon} size={20} color="#ffffff" /></Floating></Pressable>
 }
 
 /** An inset group of rows, as in iOS Settings. */
@@ -150,6 +154,7 @@ export function Message({ children, retry }: { children: string; retry?: () => v
 const styles = StyleSheet.create({
   center: { textAlign: 'center' }, loud: { fontSize: 18, lineHeight: 24 }, unit: { letterSpacing: 0, fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui' }) }, stat3: { fontSize: 42, lineHeight: 44 },
   button: { minHeight: 52, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 }, roundButton: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   floating: { borderRadius: 24, overflow: 'hidden' },
   group: { gap: 8 }, groupTitle: { flex: 1 }, groupHead: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingHorizontal: 4 }, groupNote: { paddingHorizontal: 16 }, card: { borderRadius: 22, overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },

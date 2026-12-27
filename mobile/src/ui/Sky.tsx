@@ -14,12 +14,12 @@ export function useDawn(light: Light) {
 const DAWN = FadeIn.duration(600)
 const STARS = Array.from({ length: 70 }, (_, i) => { const r = (n: number) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x) }; return { x: r(1), y: r(2) ** 1.4 * 0.42, r: 0.5 + r(3) ** 3 * 1.1, o: 0.3 + r(4) * 0.6 } })
 
-export function Sky({ light, width, height, sun }: { light: Light; width: number; height: number; /** How far the camera looks away from the sun, in degrees. */ sun: SharedValue<number> }) {
+export function Sky({ light, width, height, sun, full }: { /** Below the mountain lies the shade of the valley. */ full?: boolean; light: Light; width: number; height: number; /** How far the camera looks away from the sun, in degrees. */ sun: SharedValue<number> }) {
   return <>{useDawn(light).map((k) => (
-    <Animated.View key={k.id} entering={k.id ? DAWN : undefined} style={StyleSheet.absoluteFill}><One light={k.light} width={width} height={height} sun={sun} /></Animated.View>
+    <Animated.View key={k.id} entering={k.id ? DAWN : undefined} style={StyleSheet.absoluteFill}><One light={k.light} width={width} height={height} sun={sun} full={full} /></Animated.View>
   ))}</>
 }
-function One({ light, width, height, sun }: Parameters<typeof Sky>[0]) {
+function One({ light, width, height, sun, full }: Parameters<typeof Sky>[0]) {
   const id = useId().replace(/\W/g, '')
   const r = width * 1.25
   const glow = useAnimatedStyle(() => {
@@ -31,7 +31,7 @@ function One({ light, width, height, sun }: Parameters<typeof Sky>[0]) {
   return (
     <View style={StyleSheet.absoluteFill}>
       <Svg width={width} height={height}>
-        <Defs><LinearGradient id={`a${id}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={light.sky[0]} /><Stop offset="0.44" stopColor={light.sky[1]} /></LinearGradient></Defs>
+        <Defs><LinearGradient id={`a${id}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={light.sky[0]} /><Stop offset={full ? '0.3' : '0.44'} stopColor={light.sky[1]} /><Stop offset="0.6" stopColor={full ? light.shade : light.sky[1]} /></LinearGradient></Defs>
         <Rect width={width} height={height} fill={`url(#a${id})`} />
         {light.dark && STARS.map((s, i) => <Circle key={i} cx={s.x * width} cy={s.y * height} r={s.r} fill="#ffffff" opacity={s.o} />)}
       </Svg>
@@ -61,4 +61,14 @@ export function Snow({ color, width, height, solid = 0.62 }: { color: string; wi
     </Svg>
   )
 }
-const styles = StyleSheet.create({ glow: { position: 'absolute', left: 0 } })
+/** Keeps the title readable when snow stands behind it. */
+export function Shade({ width, height }: { width: number; height: number }) {
+  const id = useId().replace(/\W/g, '')
+  return (
+    <Svg pointerEvents="none" width={width} height={height} style={styles.shade}>
+      <Defs><LinearGradient id={`h${id}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#0d1b3a" stopOpacity={0.55} /><Stop offset="0.55" stopColor="#0d1b3a" stopOpacity={0.3} /><Stop offset="1" stopColor="#0d1b3a" stopOpacity={0} /></LinearGradient></Defs>
+      <Rect width={width} height={height} fill={`url(#h${id})`} />
+    </Svg>
+  )
+}
+const styles = StyleSheet.create({ glow: { position: 'absolute', left: 0 }, shade: { position: 'absolute', left: 0, top: 0 } })

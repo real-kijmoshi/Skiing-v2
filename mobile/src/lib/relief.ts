@@ -1,7 +1,7 @@
 import { heightAt, type Terrain } from '@shared/terrain'
 import type { View } from './camera'
 
-export interface Line { points: { lat: number; lon: number; width: number; t?: number }[]; color: string; /** Your own track: edged in white, and faintly visible through ridges. */ track?: boolean }
+export interface Line { points: { lat: number; lon: number; width: number; t?: number; color?: string }[]; color: string; /** Your own track: edged in white, and faintly visible through ridges. */ track?: boolean }
 export interface Sunlight { sun: [azimuth: number, elevation: number]; warm: string; shade: string; haze: string; rock: string; wood: string; contour: string }
 type GL = WebGL2RenderingContext
 
@@ -47,10 +47,12 @@ void main(){ vec4 g=texture(uShape,vUv); vec3 n=vec3(g.xy*2.-1.+(hash(gl_FragCoo
  float px=fwidth(m.x)+fwidth(m.y),fine=1.-smoothstep(9.,26.,px); vec2 cell=m/17.,ci=floor(cell); vec2 at=fract(cell)-.5-(vec2(hash(ci),hash(ci+9.))-.5)*.55;
  float tree=mix(.4,smoothstep(.3+.24*hash(ci+5.),.1,length(at))*step(.22,hash(ci+3.)),fine)*grow;
  float d=max(0.,dot(n,uSun)),sky=mix(.42,1.06,open)*(.74+.26*n.z);
- vec3 base=mix(mix(vec3(1.),uRock,rock),uWood,tree*.7);
+ vec3 base=mix(mix(vec3(1.),uRock,rock),uWood,tree*mix(.7,.5,fine));
  vec3 c=base*(uShade*sky+uWarm*pow(d,.85)*lit);
  // Low sun glances off the snow, and lit ground lends a little to what lies beside it.
  vec3 half_=normalize(uSun+uEye); c+=uWarm*pow(max(0.,dot(n,half_)),30.)*lit*.2*(1.-rock)*(1.-tree)+uWarm*.045*open*(1.-lit);
+ // Bright snow keeps its shapes instead of burning out.
+ c=min(c,.8)+.2*(1.-exp(-max(c-.8,0.)/.24));
  float far=1.-exp(-pow(vD/uAir.x,2.2)); c=mix(c,uInk,max(iso(50.,.5)*.1,iso(250.,.9)*.24)*(1.-far)*(1.-tree*.7));
  float mist=exp(-max(0.,vH-uAir.y)/170.)*smoothstep(.55,1.5,vD/uAir.w)*.62;
  c=mix(c,mix(uShade,uHaze,.35+.65*far),far*.94); c=mix(c,uHaze,max(mist,smoothstep(0.,.75,uVeil)));
@@ -150,7 +152,7 @@ export class Relief {
       const p = l.points.map((q) => [q.lat, q.lon, heightAt(this.t, q.lat, q.lon)] as const)
       for (let i = 0; i < n; i++) for (let side = 0; side < 2; side++) {
         const next = i < n - 1 ? p[i + 1]! : p[i - 1]!
-        out.set([...p[i]!, (side ? 1 : -1) * l.points[i]!.width / 2, ...next, i < n - 1 ? 1 : -1, ...c], (i * 2 + side) * 11)
+        out.set([...p[i]!, (side ? 1 : -1) * l.points[i]!.width / 2, ...next, i < n - 1 ? 1 : -1, ...(l.points[i]!.color ? hex(l.points[i]!.color!) : c)], (i * 2 + side) * 11)
       }
       const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, out, gl.STATIC_DRAW)
       return { buffer, count: n * 2, track: !!l.track, times: l.points.map((q) => q.t ?? 0) }
