@@ -13,10 +13,10 @@ export function TalkButton({ disabled }: { disabled: boolean }) {
       onPressIn={() => void radio.talk()} onPressOut={() => radio.release()}
       // VoiceOver can't hold a button, so there a double tap turns the microphone on and off.
       accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => { if (mic === 'off') void radio.talk(); else radio.release() }}
-      style={[styles.talk, { backgroundColor: live ? c.accent : c.fill, opacity: disabled ? 0.4 : 1 }]}>
+      style={[styles.talk, { backgroundColor: live ? '#248a3d' : c.fill, opacity: disabled ? 0.4 : 1 }]}>
       <Icon name={live ? { ios: 'waveform', android: 'graphic_eq' } : { ios: 'mic.fill', android: 'mic' }} size={20} color={ink} />
       <T kind="strong" color={ink} numberOfLines={1} maxFontSizeMultiplier={1.3}>{live ? 'Talk now' : mic === 'opening' ? 'Wait…' : 'Hold to talk'}</T>
     </Pressable>
   )
 }
-const styles = StyleSheet.create({ talk: { flex: 1, minHeight: 58, borderRadius: 29, borderCurve: 'continuous', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 } })
+const styles = StyleSheet.create({ talk: { flex: 1, minHeight: 50, borderRadius: 14, borderCurve: 'continuous', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 } })

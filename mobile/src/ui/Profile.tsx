@@ -6,7 +6,7 @@ import type { Fix } from '@shared/types'
 import { clock, kmh, metres } from '../lib/format'
 import { Icon, T, tap, useC } from './parts'
 
-const H = 130, TOP = 10
+const H = 96, TOP = 10
 
 /** Altitude over the day for one person. Slide a finger along it, or play it, and the map follows. */
 export function Profile({ trail, name, onCursor }: { trail: Fix[]; name: string; onCursor: (at: Fix | null) => void }) {
@@ -53,7 +53,7 @@ export function Profile({ trail, name, onCursor }: { trail: Fix[]; name: string;
   return (
     <View style={styles.box}>
       <View style={styles.line}>
-        <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause the replay' : 'Replay the day on the map'} onPress={() => { tap(); setPlaying(!playing) }} style={[styles.play, { backgroundColor: c.fill }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause the replay' : 'Replay the day on the map'} hitSlop={6} onPress={() => { tap(); setPlaying(!playing) }} style={[styles.play, { backgroundColor: c.fill }]}>
           <Icon name={playing ? { ios: 'pause.fill', android: 'pause' } : { ios: 'play.fill', android: 'play_arrow' }} size={15} />
           <T kind="small" style={styles.strong}>{playing ? 'Pause' : 'Replay'}</T>
         </Pressable>
@@ -64,11 +64,11 @@ export function Profile({ trail, name, onCursor }: { trail: Fix[]; name: string;
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: H }} accessible accessibilityRole="image"
           accessibilityLabel={p ? `Altitude from ${clock(p.t0)} to ${clock(p.t1)}, between ${metres(p.lo)} and ${metres(p.hi)} metres` : 'Altitude'}>
           {p && <Svg width={width} height={H}>
-            <Defs><LinearGradient id="alt" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.chart} stopOpacity={0.55} /><Stop offset="1" stopColor={c.chart} stopOpacity={0.05} /></LinearGradient></Defs>
+            <Defs><LinearGradient id="alt" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.accentText} stopOpacity={0.22} /><Stop offset="1" stopColor={c.accentText} stopOpacity={0.02} /></LinearGradient></Defs>
             <Path d={`${p.d}L${width} ${H}L0 ${H}Z`} fill="url(#alt)" />
-            <Path d={p.d} fill="none" stroke={c.chart} strokeWidth={2} strokeLinejoin="round" />
-            {at && <Line x1={p.x(at.t)} x2={p.x(at.t)} y1={0} y2={H} stroke={c.accent} strokeWidth={2} />}
-            {at && <Circle cx={p.x(at.t)} cy={p.y(at.alt)} r={5} fill={c.accent} stroke={c.bg} strokeWidth={2} />}
+            <Path d={p.d} fill="none" stroke={c.accentText} strokeWidth={1.5} strokeLinejoin="round" />
+            {at && <Line x1={p.x(at.t)} x2={p.x(at.t)} y1={0} y2={H} stroke={c.text} strokeWidth={1} />}
+            {at && <Circle cx={p.x(at.t)} cy={p.y(at.alt)} r={5} fill={c.text} stroke={c.card} strokeWidth={2} />}
           </Svg>}
         </View>
       </GestureDetector>
@@ -76,4 +76,4 @@ export function Profile({ trail, name, onCursor }: { trail: Fix[]; name: string;
     </View>
   )
 }
-const styles = StyleSheet.create({ box: { gap: 6, paddingHorizontal: 4 }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, name: { flex: 1 }, play: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20 }, strong: { fontWeight: '600' } })
+const styles = StyleSheet.create({ box: { gap: 8 }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, name: { flex: 1 }, play: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 10 }, strong: { fontWeight: '600' } })

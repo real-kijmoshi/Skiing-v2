@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router'
 
-/** The mountain scene is the header here. */
+/** The map fills this screen. */
 export default function Layout() {
   return <Stack screenOptions={{ headerShown: false }} />
 }

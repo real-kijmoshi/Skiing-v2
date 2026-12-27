@@ -19,7 +19,7 @@ export interface MapProps {
   inset: { top: number; bottom: number }
   onSelect: (id: number) => void
 }
-export const LEG_COLORS = { run: '#ff4f30', lift: '#2f6fd0', break: '#8a9bb8' }
+export const LEG_COLORS = { run: '#ff6a00', lift: '#5b5b61', break: '#8e8e93' }
 export const PISTE_COLORS: Record<Difficulty, string> = { green: '#1f9d55', blue: '#1f6fe5', red: '#d5202f', black: '#15181f', freeride: '#e59a00', unknown: '#7a8699' }
 export const PISTES = 'https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'
 

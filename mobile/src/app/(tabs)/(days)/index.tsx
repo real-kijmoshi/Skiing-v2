@@ -1,97 +1,74 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { router } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { DaySummary, Stats } from '@shared/types'
-import { account } from '../../../lib/account'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { router, Stack } from 'expo-router'
+import type { DaySummary } from '@shared/types'
 import { useGet } from '../../../lib/api'
-import { date, km, kmh, metres, people, runs } from '../../../lib/format'
-import { lightAt } from '../../../lib/mountain'
-import { recorder } from '../../../lib/recorder'
-import { seasonOf, seasons } from '../../../lib/timeline'
+import { date, km, kmh, metres, runs } from '../../../lib/format'
+import { seasons } from '../../../lib/timeline'
 import { useResort, useTrack } from '../../../lib/track'
-import { Button, Icon, Message, T, tap, useC } from '../../../ui/parts'
-import { Scene } from '../../../ui/Scene'
-import { SceneScroll } from '../../../ui/SceneScroll'
+import { recorder } from '../../../lib/recorder'
+import { Group, Icon, Message, Stats, T, tap, useC } from '../../../ui/parts'
+import { Screen } from '../../../ui/Screen'
+import { SkiMap } from '../../../ui/SkiMap'
 import { TrackMap } from '../../../ui/TrackMap'
 
 export default function Logbook() {
+  const c = useC()
   const { data, error, reload } = useGet<DaySummary[]>('/days')
-  const inset = useSafeAreaInsets()
-  const [shown, setShown] = useState(8)
   const all = seasons(data ?? [])
-  const visible = seasons([...(data ?? [])].sort((a, b) => b.startedAt - a.startedAt).slice(0, shown))
-  const now = all.find((s) => s.name === seasonOf(Date.now()))
-  const light = lightAt(Date.now())
-  const hero = inset.top + 190
-  return (
-    <SceneScroll light={light} height={hero} refresh={reload}
-      scene={(w) => <Scene width={w} height={hero} seed={(account.login?.id ?? 1) * 31 + 3} light={light} summit={0.5} />}
-      over={(
-        <View style={[styles.hero, { paddingTop: inset.top + 10 }]}>
-          <View><T kind="strong" color="#fff">Season {seasonOf(Date.now())}</T><T kind="display" color="#fff" accessibilityRole="header">Logbook</T></View>
-        </View>
-      )}>
-      <Totals days={now?.days.length ?? 0} s={now?.total} />
+  const latest = all[0]?.days[0]
+  return <>
+    <Stack.Screen options={{ headerRight: () => (
       <View style={styles.actions}>
-        <Button title="New ski day" kind="tinted" icon={{ ios: 'plus', android: 'add' }} style={styles.grow} onPress={() => router.push('/new-day')} />
-        <Button title="Join friends" kind="tinted" icon={{ ios: 'person.2.fill', android: 'group' }} style={styles.grow} onPress={() => router.push('/join')} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Join friends" hitSlop={8} onPress={() => router.push('/join')} style={styles.action}><Icon name={{ ios: 'person.badge.plus', android: 'person_add' }} size={22} color={c.accentText} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="New ski day" hitSlop={8} onPress={() => router.push('/new-day')} style={styles.action}><Icon name={{ ios: 'plus', android: 'add' }} size={22} color={c.accentText} /></Pressable>
       </View>
+    ) }} />
+    <Screen refresh={reload}>
       {error && <Message retry={reload}>{error}</Message>}
-      {data?.length === 0 && <Message>Your ski days will be here. Go to Record and tap Start.</Message>}
-      {visible.map((s) => (
-        <View key={s.name} style={styles.season}>
-          {s.name !== now?.name && <T kind="heading" accessibilityRole="header">Season {s.name}</T>}
-          {s.days.map((d) => <DayCard key={d.id} day={d} />)}
+      {data?.length === 0 && <Message>No ski days yet. Go to Record and tap Start.</Message>}
+      {all.map(({ name, days, total }) => (
+        <View key={name} style={styles.season}>
+          <T kind="heading" accessibilityRole="header" style={styles.heading}>{name}</T>
+          <Stats items={[['Days', String(days.length)], ['Vertical', metres(total.vertical), 'm'], ['Distance', km(total.distance), 'km'], ['Runs', String(total.runs)], ['Top speed', String(kmh(total.maxSpeed)), 'km/h']]} />
+          <Group>{days.map((d) => <DayRow key={d.id} day={d} large={d === latest} />)}</Group>
         </View>
       ))}
-      {/* Every card holds a map, so they come a few at a time. */}
-      {(data?.length ?? 0) > shown && <Button kind="tinted" title="Show earlier days" onPress={() => setShown(shown + 8)} />}
-    </SceneScroll>
-  )
+    </Screen>
+  </>
 }
 
-function Totals({ days, s }: { days: number; s: Stats | undefined }) {
+/** The newest day opens with a real map, the others with the shape of their track. */
+function DayRow({ day: d, large }: { day: DaySummary; large: boolean }) {
   const c = useC()
-  return (
-    <View style={[styles.totals, { backgroundColor: c.card }]}>
-      {([[String(days), days === 1 ? 'day' : 'days'], [String(s?.runs ?? 0), s?.runs === 1 ? 'run' : 'runs'], [metres(s?.vertical ?? 0), 'm down'], [km(s?.distance ?? 0), 'km']] as const).map(([v, unit]) => (
-        <View key={unit} accessible><T kind="number">{v}</T><T kind="note" dim>{unit}</T></View>
-      ))}
-    </View>
-  )
-}
-
-function DayCard({ day: d }: { day: DaySummary }) {
-  const c = useC()
-  const { width } = useWindowDimensions()
   const legs = useTrack(d)
-  const resort = useResort(d.id, d.mine.distance > 0)
+  const resort = useResort(d.id, large && d.mine.distance > 0)
+  const last = legs?.at(-1)?.points.at(-1)
   const { day: rec } = recorder.useValue()
-  const live = !d.endedAt
+  const status = rec?.dayId === d.id ? 'Tracking now' : d.endedAt ? date(d.startedAt) : 'Open'
+  const map = large && !!last
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${d.name}, ${date(d.startedAt)}, ${runs(d.mine.runs)}, ${metres(d.mine.vertical)} metres down${live ? ', still open' : ''}`}
-      onPress={() => { tap(); router.push(`/day/${d.id}`) }} style={({ pressed }) => [styles.card, { backgroundColor: c.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
-      <TrackMap legs={legs} resort={resort} width={Math.min(width, 700) - 32} height={170} />
-      {live && <View style={[styles.live, { backgroundColor: c.accent }]}><T kind="note" color={c.onAccent} style={styles.bold}>{rec?.dayId === d.id ? 'Tracking now' : 'Today'}</T></View>}
-      <View style={styles.text}>
-        <View style={styles.title}>
-          <View style={styles.fill}><T kind="title" numberOfLines={1} adjustsFontSizeToFit>{d.name}</T><T kind="small" dim numberOfLines={1}>{[d.location, date(d.startedAt)].filter(Boolean).join(', ')}</T></View>
-          {d.memberCount > 1 && <View accessible accessibilityLabel={people(d.memberCount)} style={styles.people}><Icon name={{ ios: 'person.2.fill', android: 'group' }} size={16} color={c.dim} /><T kind="small" dim>{d.memberCount}</T></View>}
-        </View>
-        <View style={styles.numbers}>
-          {([[metres(d.mine.vertical), 'm down'], [String(d.mine.runs), d.mine.runs === 1 ? 'run' : 'runs'], [String(kmh(d.mine.maxSpeed)), 'km/h top'], [km(d.mine.distance), 'km']] as const).map(([v, unit]) => (
-            <View key={unit}><T kind="number" style={styles.value}>{v}</T><T kind="note" dim>{unit}</T></View>
-          ))}
-        </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={[d.name, d.location, status, runs(d.mine.runs), `${metres(d.mine.vertical)} metres down`].filter(Boolean).join(', ')}
+      onPress={() => { tap(); router.push(`/day/${d.id}`) }} style={({ pressed }) => pressed && { backgroundColor: c.fill }}>
+      {map && <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.map}>
+        <SkiMap ref={null} members={[]} meId={0} selected={0} talkers={[]} legs={legs!} focus={null} cursor={null} resort={resort} satellite={false} inset={NO_INSET} onSelect={noop} />
+      </View>}
+      <View style={styles.row}>
+      {!map && <TrackMap legs={legs} size={64} />}
+      <View style={styles.main}>
+        <T kind="strong" numberOfLines={1}>{d.name}</T>
+        {d.location && <T kind="small" dim numberOfLines={1}>{d.location}</T>}
+        <T kind="small" color={d.endedAt ? c.dim : c.accentText}>{status}</T>
+      </View>
+      <View style={styles.right}><T style={styles.tabular}>{metres(d.mine.vertical)} m</T><T kind="small" dim style={styles.tabular}>{runs(d.mine.runs)}</T></View>
+      <Icon name={{ ios: 'chevron.right', android: 'chevron_right' }} size={13} color={c.dim} />
       </View>
     </Pressable>
   )
 }
+const NO_INSET = { top: -20, bottom: -15 }
+const noop = () => {}
+
 const styles = StyleSheet.create({
-  hero: { flex: 1, justifyContent: 'space-between', paddingBottom: 38 }, totals: { flexDirection: 'row', justifyContent: 'space-between', borderRadius: 24, borderCurve: 'continuous', padding: 16 },
-  actions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' }, grow: { flexGrow: 1, flexBasis: 150 }, season: { gap: 16 }, fill: { flex: 1 }, bold: { fontWeight: '700' },
-  card: { borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 4px 18px rgba(20,50,110,0.10)' }, live: { position: 'absolute', top: 12, left: 12, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
-  text: { padding: 16, gap: 12 }, title: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 }, people: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
-  numbers: { flexDirection: 'row', justifyContent: 'space-between' }, value: { fontSize: 28, lineHeight: 30 },
+  actions: { flexDirection: 'row', gap: 14 }, action: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }, season: { gap: 12 }, heading: { paddingHorizontal: 16 },
+  map: { height: 210, overflow: 'hidden' }, row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }, main: { flex: 1 }, right: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
 })

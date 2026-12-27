@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@expo-google-fonts/big-shoulders": "^0.4.1",
     "@expo/ui": "~58.2.1",
     "@maplibre/maplibre-react-native": "^11.5.2",
     "expo": "~58.1.5",

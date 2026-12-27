@@ -9,7 +9,6 @@ import type { Day, Difficulty, Fix, Member, Resort, Run } from '@shared/types'
 import { account } from '../../lib/account'
 import { get, post } from '../../lib/api'
 import { clock, date, initials, km, kmh, metres, hours, runs } from '../../lib/format'
-import { lightAt } from '../../lib/mountain'
 import { radio } from '../../lib/radio'
 import { recorder } from '../../lib/recorder'
 import { activityOf, myPlace, session, whereabouts } from '../../lib/session'
@@ -19,7 +18,6 @@ import { timeline, type Leg } from '../../lib/timeline'
 import { places, useResort, type Place } from '../../lib/track'
 import { PISTE_COLORS, type MapHandle } from '../../ui/map-types'
 import { Avatar, Button, Floating, FloatingButton, Group, Icon, Message, Row, Segments, Stats, T, tap, useC } from '../../ui/parts'
-import { Panorama } from '../../ui/Panorama'
 import { Profile } from '../../ui/Profile'
 import { Sheet, type Detent } from '../../ui/Sheet'
 import { Timeline } from '../../ui/Timeline'
@@ -55,8 +53,8 @@ export default function DayScreen() {
   const { day, error, connected, news } = session.useValue()
   const rec = recorder.useValue()
   const talk = radio.useValue()
-  const { satellite, map: showMap } = settings.useValue()
-  const { width, height } = useWindowDimensions()
+  const { satellite } = settings.useValue()
+  const { height } = useWindowDimensions()
   const c = useColors()
   const inset = useSafeAreaInsets()
   const me = account.login?.id ?? 0
@@ -102,8 +100,6 @@ export default function DayScreen() {
   }
   const invite = () => void Share.share({ message: `Ski with me in "${day.name}". Code: ${day.code}\n${account.login!.server}/#/join/${day.code}` }).catch(() => {})
 
-  // Never shorter than the space above the half-open sheet, so the mountain doesn't jump while dragging.
-  const scene = Math.round(height - (detent === 0 ? headerHeight : height * 0.52) + 30)
   const speaking = day.members.filter((m) => talk.talkers.includes(m.id)).map((m) => m.username)
   const problem = rec.error ?? talk.error
   const notice = problem ?? (tracking && rec.offline ? 'No signal. Your track is saved and uploads later.' : null) ?? (!connected && !day.endedAt ? 'Reconnecting to your friends…' : null)
@@ -139,21 +135,15 @@ export default function DayScreen() {
 
   return (
     <View style={styles.fill}>
-      <StatusBar style={!showMap || satellite ? 'light' : 'auto'} />
-      {showMap ? (
-        <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite={satellite}
-          inset={{ top: inset.top + 56, bottom: detent === 0 ? headerHeight : height * 0.52 }} onSelect={select} />
-      ) : <>
-        <Panorama width={width} height={scene} seed={day.id * 7 + 3} light={lightAt(day.endedAt ?? Date.now())} members={day.members} meId={me} selected={person.id} talkers={talk.talkers}
-          trail={detail?.trail ?? NO_TRAIL} inset={{ top: inset.top + 100, bottom: 50 }} onSelect={select} />
-      </>}
+      <StatusBar style={satellite ? 'light' : 'auto'} />
+      <SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite={satellite}
+        inset={{ top: inset.top + 56, bottom: detent === 0 ? headerHeight : height * 0.52 }} onSelect={select} />
       <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 6 }]}>
         <FloatingButton icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back to ski days" onPress={back} />
         <View style={styles.topRight}>
           {!day.endedAt && <FloatingButton icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} title={day.code} onPress={invite} />}
-          {showMap && process.env.EXPO_OS === 'ios' && <FloatingButton icon={{ ios: satellite ? 'map' : 'globe.europe.africa.fill', android: 'map' }} label={satellite ? 'Standard map' : 'Satellite map'} onPress={() => settings.change({ satellite: !satellite })} />}
-          {showMap && <FloatingButton icon={{ ios: 'person.2.crop.square.stack', android: 'zoom_out_map' }} label="Show everyone on the map" onPress={() => map.current?.showEveryone()} />}
-          <FloatingButton icon={showMap ? { ios: 'mountain.2.fill', android: 'landscape' } : { ios: 'map.fill', android: 'map' }} label={showMap ? 'Show the mountain' : 'Show the map'} onPress={() => settings.change({ map: !showMap })} />
+          {process.env.EXPO_OS === 'ios' && <FloatingButton icon={{ ios: satellite ? 'map' : 'globe.europe.africa.fill', android: 'map' }} label={satellite ? 'Standard map' : 'Satellite map'} onPress={() => settings.change({ satellite: !satellite })} />}
+          <FloatingButton icon={{ ios: 'person.2.crop.square.stack', android: 'zoom_out_map' }} label="Show everyone on the map" onPress={() => map.current?.showEveryone()} />
         </View>
       </View>
       {(speaking.length > 0 || news) && (
@@ -217,7 +207,7 @@ function DayTimeline({ day, me, person, trail, legs, resort, names, focus, onFoc
     )}
     <Profile trail={trail ?? NO_TRAIL} name="Altitude" onCursor={onCursor} />
     {legs.length ? <Timeline legs={legs} places={names} focus={focus} onFocus={onFocus} /> : <Message>No runs yet. A run counts once you've dropped 30 m.</Message>}
-    <Stats items={[
+    <Stats plain items={[
       ['Vertical', metres(s.vertical), 'm'], ['Distance', km(s.distance), 'km'], ['Top speed', String(kmh(s.maxSpeed)), 'km/h'],
       ['Skiing', ...hours(s.skiTime)], ['On lifts', ...hours(riding)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined],
     ]} />
@@ -237,16 +227,16 @@ function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Plac
   const total = signs.reduce((a, s) => a + s.all, 0)
   if (!total) return null
   return (
-    <View style={[styles.resort, { backgroundColor: c.card }]}>
-      <T kind="title" accessibilityRole="header">{resort.name ?? 'This ski area'}</T>
-      <T dim>{signs.reduce((a, s) => a + s.done, 0)} of {total} pistes skied. {new Set(resort.lifts.map((l) => l.name ?? l)).size} lifts.</T>
-      {signs.map((s) => (
-        <View key={s.d} accessible accessibilityLabel={`${s.label}: ${s.done} of ${s.all} skied`} style={styles.sign}>
-          <View style={[styles.disc, { backgroundColor: PISTE_COLORS[s.d] }]} /><T kind="small" style={styles.signName}>{s.label}</T>
-          <View style={[styles.bar, { backgroundColor: c.fill }]}><View style={[styles.barFill, { backgroundColor: PISTE_COLORS[s.d], width: `${(s.done / s.all) * 100}%` }]} /></View>
-          <T kind="small" dim style={styles.count}>{s.done} of {s.all}</T>
-        </View>
-      ))}
+    <View style={styles.resort}>
+      <T kind="heading" accessibilityRole="header">{resort.name ?? 'This ski area'}</T>
+      <T kind="small" dim>{signs.reduce((a, s) => a + s.done, 0)} of {total} pistes skied</T>
+      <View style={styles.signs}>
+        {signs.map((s) => (
+          <View key={s.d} accessible accessibilityLabel={`${s.label}: ${s.done} of ${s.all} skied`} style={styles.sign}>
+            <View style={[styles.disc, { backgroundColor: PISTE_COLORS[s.d], borderColor: c.dim }]} /><T kind="small" style={styles.tabular}>{s.done}/{s.all}</T>
+          </View>
+        ))}
+      </View>
       <T kind="note" dim accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}>Piste data © OpenStreetMap contributors</T>
     </View>
   )
@@ -268,7 +258,7 @@ function Coach({ bottom }: { bottom: number }) {
       <Group><Row title={COACHES[coach].name} detail={COACHES[coach].focus} value="Change" onPress={() => router.push('/voice')} left={<Avatar text={COACHES[coach].name[0]!} />} /></Group>
       {turns.length > 0 && <View style={styles.chat} accessibilityLiveRegion="polite">
         {turns.map((t, i) => (
-          <View key={i} style={[styles.bubble, t.role === 'user' ? [styles.mine, { backgroundColor: c.tint }] : { backgroundColor: c.card }]}><T>{t.content}</T></View>
+          <View key={i} style={[styles.bubble, t.role === 'user' ? [styles.mine, { backgroundColor: c.accent }] : { backgroundColor: c.fill }]}><T color={t.role === 'user' ? c.onAccent : undefined}>{t.content}</T></View>
         ))}
       </View>}
       {thinking && <T dim>Thinking…</T>}
@@ -288,14 +278,13 @@ function Coach({ bottom }: { bottom: number }) {
 }
 
 const styles = StyleSheet.create({
-  resort: { borderRadius: 24, borderCurve: 'continuous', padding: 18, gap: 10 }, sign: { flexDirection: 'row', alignItems: 'center', gap: 10 }, disc: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: '#ffffff' },
-  signName: { width: 66 }, bar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' }, barFill: { height: 8, borderRadius: 4 }, count: { width: 64, textAlign: 'right' },
-  fill: { flex: 1, backgroundColor: '#0c2a47' }, loading: { flex: 1, justifyContent: 'center' },
+  resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 18, paddingVertical: 4 }, sign: { flexDirection: 'row', alignItems: 'center', gap: 6 }, disc: { width: 12, height: 12, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth }, tabular: { fontVariant: ['tabular-nums'] },
+  fill: { flex: 1, backgroundColor: '#e8e6e0' }, loading: { flex: 1, justifyContent: 'center' },
   top: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }, topRight: { flexDirection: 'row', gap: 8 },
   news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 }, newsText: { fontWeight: '600', flexShrink: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 10, gap: 12 }, figures: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 }, grow: { flex: 1 },
-  controls: { flexDirection: 'row', gap: 10 }, control: { flex: 1, minHeight: 58, borderRadius: 29 },
-  content: { padding: 16, paddingTop: 10, gap: 22 }, bleed: { marginHorizontal: -16 }, chips: { paddingHorizontal: 16, gap: 8 }, chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center' },
+  controls: { flexDirection: 'row', gap: 10 }, control: { flex: 1 },
+  content: { padding: 16, paddingTop: 8, gap: 20 }, bleed: { marginHorizontal: -16 }, chips: { paddingHorizontal: 16, gap: 8 }, chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' },
   chat: { gap: 8 }, bubble: { borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 10, maxWidth: '88%', alignSelf: 'flex-start' }, mine: { alignSelf: 'flex-end' },
   ask: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderCurve: 'continuous', padding: 5 }, askInput: { flex: 1, fontSize: 17, lineHeight: 22, paddingHorizontal: 12, paddingVertical: 8, maxHeight: 110 }, send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
 })

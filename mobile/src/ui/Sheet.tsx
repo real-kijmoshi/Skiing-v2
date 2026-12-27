@@ -37,7 +37,7 @@ export function Sheet({ header, headerHeight, detent, onDetent, topInset, childr
   const style = useAnimatedStyle(() => ({ height: shown.value }))
 
   return (
-      <Animated.View style={[styles.sheet, { backgroundColor: c.bg }, style]}>
+      <Animated.View style={[styles.sheet, { backgroundColor: c.dark ? c.card : '#ffffff' }, style]}>
         <GestureDetector gesture={pan}>
           <View>
             <View accessible accessibilityRole="adjustable" accessibilityLabel="Details" accessibilityValue={{ text: ['Collapsed', 'Half open', 'Open'][detent] }}
@@ -54,7 +54,7 @@ export function Sheet({ header, headerHeight, detent, onDetent, topInset, childr
 }
 
 const styles = StyleSheet.create({
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 32, borderTopRightRadius: 32, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 -2px 16px rgba(0,0,0,0.16)', maxWidth: 640, marginHorizontal: 'auto' },
-  grab: { height: 22, alignItems: 'center', justifyContent: 'center' }, grabber: { width: 38, height: 5, borderRadius: 3, opacity: 0.45 },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 -2px 16px rgba(0,0,0,0.16)', maxWidth: 640, marginHorizontal: 'auto' },
+  grab: { height: 18, alignItems: 'center', justifyContent: 'center' }, grabber: { width: 38, height: 5, borderRadius: 3, opacity: 0.45 },
   body: { flex: 1, minHeight: 0 },
 })

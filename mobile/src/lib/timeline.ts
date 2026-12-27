@@ -18,8 +18,28 @@ export function timeline(trail: Fix[], runs: Run[]): Leg[] {
     const gain = (to.alt ?? 0) - (from.alt ?? 0)
     if (gain >= 30) {
       if (from.t - a > 10 * 60_000) legs.push({ id: `b${a}`, kind: 'break', run: null, startedAt: a, endedAt: from.t, gain: 0, points: between(a, from.t) })
-      legs.push({ id: `l${from.t}`, kind: 'lift', run: null, startedAt: from.t, endedAt: to.t, gain, points: between(from.t, b) })
+      climb(from.t, to.t)
     } else if (b - a > 10 * 60_000) legs.push({ id: `b${a}`, kind: 'break', run: null, startedAt: a, endedAt: b, gain: 0, points })
+  }
+  /** A climb with a long stop in it, such as lunch halfway up, is two lifts with a break between them. */
+  function climb(a: number, b: number) {
+    const points = between(a, b)
+    let start = a, high = points[0]?.alt ?? 0, t = a
+    const lift = (end: number, top: number) => {
+      const part = between(start, end)
+      legs.push({ id: `l${start}`, kind: 'lift', run: null, startedAt: start, endedAt: end, gain: top - (part[0]?.alt ?? top), points: part })
+    }
+    for (const p of points) {
+      if (p.alt === null || p.alt < high + 5) continue
+      if (p.t - t > 10 * 60_000) {
+        if (t > start) lift(t, high)
+        legs.push({ id: `b${t}`, kind: 'break', run: null, startedAt: t, endedAt: p.t, gain: 0, points: between(t, p.t) })
+        start = p.t
+      }
+      high = p.alt
+      t = p.t
+    }
+    lift(b, points.at(-1)?.alt ?? high)
   }
   let at = trail[0]?.t ?? 0
   for (const run of runs) {

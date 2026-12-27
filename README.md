@@ -62,7 +62,7 @@ The app is in `mobile/`: one Expo (React Native) codebase with native controls o
 | | iPhone | Android |
 | --- | --- | --- |
 | Map | Apple Maps on every map: Record, ski day and logbook, with the resort's pistes and lifts | OpenStreetMap with the resort's pistes and lifts |
-| Ski day | Map, replay and a timeline of runs and lifts with their real names. One tap shows it as a painted mountain | Same |
+| Ski day | Map, replay and a timeline of runs and lifts with their real names. | Same |
 | Phone locked | Tracks in the background, with a Live Activity on the Lock Screen and in the Dynamic Island | Tracks in the background, with a notification |
 
 **On your own iPhone** you need a Mac with Xcode. Connect the phone and run:

@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router'
+import { useColors } from '../../../ui/theme'
 
-/** The mountain scene is the header here. */
 export default function Layout() {
-  return <Stack screenOptions={{ headerShown: false }} />
+  const c = useColors()
+  return <Stack screenOptions={{ title: 'You', headerLargeTitle: true, headerShadowVisible: false, headerLargeTitleShadowVisible: false, headerTintColor: c.accentText, headerTitleStyle: { color: c.text }, headerTransparent: process.env.EXPO_OS === 'ios', headerStyle: process.env.EXPO_OS === 'ios' ? undefined : { backgroundColor: c.bg } }} />
 }
