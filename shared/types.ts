@@ -63,6 +63,33 @@ export interface Lift { name: string | null; kind: string; line: [number, number
 /** From OpenStreetMap, © OpenStreetMap contributors, ODbL. */
 export interface Resort { name: string | null; pistes: Piste[]; lifts: Lift[] }
 
+/** Weather up there, from Open-Meteo (CC BY 4.0). Snow in centimetres, wind in metres per second. */
+export interface Weather {
+  temp: number; wind: number; gusts: number; code: number
+  /** Fresh snow in the last 24 hours, and expected in the next 24. */
+  fresh: number; coming: number
+  /** Seconds east of UTC at the mountain. */
+  offset: number
+  elevation: number
+  hours: { t: number; temp: number; code: number }[]
+}
+/** One run of yours, or of someone in your ski day, and the pistes it followed. */
+export interface Visit {
+  dayId: number; userId: number; username: string; n: number
+  startedAt: number; vertical: number; distance: number; maxSpeed: number
+  pistes: string[]
+}
+/** A ski area as a place: what is there, and what you and your friends did there. */
+export interface Mountain { resort: Resort | null; weather: Weather | null; visits: Visit[] }
+export interface KnownMountain { lat: number; lon: number; name: string | null; days: number; lastAt: number }
+export interface DayTogether { dayId: number; name: string; location: string | null; startedAt: number; mine: { runs: number; vertical: number }; theirs: { runs: number; vertical: number } }
+/** Someone you have shared a ski day with. */
+export interface Friend extends User {
+  days: DayTogether[]
+  /** Set while they track in a day you are both in. */
+  live: { dayId: number; phase: Phase; last: Fix } | null
+}
+
 export type Metric = 'maxSpeed' | 'distance' | 'vertical' | 'runs' | 'bestAir'
 export interface LeaderRow { id: number; username: string; value: number }
 

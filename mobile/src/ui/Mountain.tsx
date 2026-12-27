@@ -14,10 +14,12 @@ import { Relief, type Line } from '../lib/relief'
 import type { Leg } from '../lib/timeline'
 import type { Place } from '../lib/track'
 import { framing, PISTE_COLORS, SIGNAL } from './map-types'
-import { Post } from './Sign'
+import { NamePost, Post } from './Sign'
 import { Drift, Sky } from './Sky'
 import { FONT } from './theme'
 
+interface Spot { lat: number; lon: number; alt: number | null }
+export interface Mark extends Spot { id: string; label: string; color: string }
 interface Props {
   width: number
   height: number
@@ -37,6 +39,12 @@ interface Props {
   cursor?: Fix | null
   /** What is shown, for example a day. When it changes, one mountain dissolves and the next one rises. */
   scene: string | number
+  /** Places on the mountain with a sign of their own. */
+  marks?: Mark[]
+  /** What the camera should hold, when that isn't the track. A new list makes it fly there. */
+  around?: Spot[]
+  /** A piste to bring out from the others. */
+  chosen?: [number, number][][]
   /** Where to stand when there is no track. */
   from?: Camera
   /** Room for the title above, and for whatever covers the bottom. */
@@ -50,6 +58,8 @@ interface Props {
   onSwipe?: (direction: 1 | -1) => void
   onSelect?: (member: number) => void
   onFocus?: (leg: string) => void
+  /** A tap on the snow, as a way to tell which of your places is under the finger. */
+  onTap?: (near: (p: { lat: number; lon: number }) => number) => void
   /** Called when another light takes over, so the page around it can change at the same moment. */
   onLight?: (light: Light) => void
   /** 3D isn't available on this phone. */
@@ -74,7 +84,7 @@ export function Mountain(props: Props) {
   const [scene, setScene] = useState(props.scene)
   const leaving = props.scene !== scene
   if (!leaving) kept.current = props
-  const { terrain, light, figure, label, legs = NONE, places, resort, members = NONE, meId, talkers = NONE, focus = null, cursor = null, from, onSwipe, onSelect, onFocus, onFail } = leaving ? { ...kept.current, onSwipe: props.onSwipe } : props
+  const { terrain, light, figure, label, legs = NONE, places, resort, members = NONE, meId, talkers = NONE, focus = null, cursor = null, from, marks = NONE, around, chosen, onSwipe, onSelect, onFocus, onTap, onFail } = leaving ? { ...kept.current, onSwipe: props.onSwipe } : props
   const { width, height, top, bottom, bare, creditAt } = props
 
   useEffect(() => { props.onLight?.(light) }, [light])
@@ -99,21 +109,22 @@ export function Mountain(props: Props) {
   const text = typeof figure === 'number' ? metres(figure) : figure
   const digits = text.replace(/\D/g, '').length || text.length, gaps = text.length - (text.replace(/\D/g, '').length || text.length)
   // Long figures get smaller, short ones don't grow past the sky.
-  const size = Math.min(height * 0.27, top * 0.2 + 236, 300, (width - 40) / (digits * 0.418 + gaps * 0.13))
+  const size = !text ? 30 : Math.min(height * 0.27, top * 0.2 + 236, 300, (width - 40) / (digits * 0.418 + gaps * 0.13))
   const ridge = top + size * 0.6
-  const points = useMemo(() => framing(members, legs, focus), [members, legs, focus])
+  const points = useMemo(() => around ?? framing(members, legs, focus), [members, legs, focus, around])
   const shown = points.length > 0
   const target = useMemo(() => {
     if (!terrain) return null
     if (from) return from
     return shown ? compose(points, terrain, { width, height, top: ridge + 26, bottom, left: 34, right: 34 }, ridge) : null
-  }, [scene, focus, terrain, shown, legs.length > 0, from, width, height, bottom, Math.round(ridge)])
+  }, [scene, focus, terrain, shown, legs.length > 0, around, from, width, height, bottom, Math.round(ridge)])
 
   const lines = useMemo<Line[]>(() => [
     ...(resort?.lifts ?? []).map((l) => ({ color: '#4a5878', points: l.line.map(([lat, lon]) => ({ lat, lon, width: 1.1 })) })),
     ...(resort?.pistes ?? []).map((p) => ({ color: PISTE_COLORS[p.difficulty], points: p.line.map(([lat, lon]) => ({ lat, lon, width: 1.7 })) })),
     ...legs.filter((l) => l.kind === 'run' && (!focus || l.id === focus)).map((l) => ({ color: SIGNAL, track: true, points: broad(l.points, focus ? 1.5 : legs.length > 50 ? 0.75 : 1) })),
-  ], [resort, legs, focus])
+    ...(chosen ?? []).map((line) => ({ color: SIGNAL, track: true, points: line.map(([lat, lon]) => ({ lat, lon, width: 4.5 })) })),
+  ], [resort, legs, focus, chosen])
   const span = useMemo(() => { const r = legs.filter((l) => l.kind === 'run'); return r.length ? [r[0]!.startedAt, r.at(-1)!.endedAt] as const : null }, [legs])
 
   function draw() {
@@ -233,7 +244,11 @@ export function Mountain(props: Props) {
   const zoom = Gesture.Pinch().runOnJS(true).enabled(!leaving && !following).onStart(grab)
     .onUpdate((e) => { const a = start.current; if (a) { now.current = { ...a, distance: reach(a.distance / e.scale) }; draw() } }).onEnd(() => setRest(now.current))
   const home = Gesture.Tap().runOnJS(true).numberOfTaps(2).onEnd(() => { if (target && now.current && !leaving) { feel.tick(); fly(target, 900) } })
-  const touch = Gesture.Race(zoom, walk, flick, home)
+  const pick = Gesture.Tap().runOnJS(true).enabled(!!onTap).onEnd((e) => {
+    const v = now.current
+    if (v && terrain) onTap?.((p) => { const s = project({ ...p, alt: heightAt(terrain, p.lat, p.lon) }, v, width, height); const d = Math.hypot(s.x - e.x, s.y - e.y); return d < 40 && sees(v, terrain, p.lat, p.lon) ? d : Infinity })
+  })
+  const touch = Gesture.Race(zoom, walk, flick, onTap ? Gesture.Exclusive(home, pick) : home)
 
   // The figure stands low enough for the ridge to cut into it, and high enough to be read.
   const sky = useMemo(() => { const v = rest ?? target; return v && terrain ? skyline(v, terrain, width, height) : null }, [rest, target, terrain, width, height])
@@ -253,19 +268,28 @@ export function Mountain(props: Props) {
   const spot = (p: { lat: number; lon: number }) => rest && terrain ? project({ lat: p.lat, lon: p.lon, alt: heightAt(terrain, p.lat, p.lon) }, rest, width, height) : null
   const signs = useMemo(() => {
     if (!rest || !terrain || following) return []
+    const half = (l: string) => (l.length > 3 ? Math.min(62, l.length * 3.4 + 12) : 17)
     const out: { id: string; label: string; color: string; x: number; y: number }[] = []
+    // People stand in front of signs.
+    const taken = members.flatMap((m) => (m.last ? [spot(m.last)!] : []))
+    for (const m of marks) {
+      if (out.length > 8) break
+      const s = spot(m)
+      if (!s || !sees(rest, terrain, m.lat, m.lon) || s.x < 20 || s.x > width - 20 || s.y > height - bottom + 8 || s.y < top + 44 || taken.some((o) => Math.abs(o.x - s.x) < half(m.label) + 22 && Math.abs(o.y - s.y) < 44) || s.x < half(m.label) + 6 || s.x > width - half(m.label) - 6 || out.some((o) => Math.abs(o.x - s.x) < half(o.label) + half(m.label) + 5 && Math.abs(o.y - s.y) < 34)) continue
+      out.push({ id: m.id, label: m.label, color: m.color, x: s.x, y: s.y })
+    }
     // The biggest runs get their sign first.
     for (const l of legs.filter((l) => l.kind === 'run' && (!focus || l.id === focus)).sort((a, b) => b.run!.vertical - a.run!.vertical)) {
       if (out.length > 6) break
       const place = places?.get(l.id)
       const p = l.points[Math.floor(l.points.length * 0.3)]
       const s = p && spot(p)
-      const name = place?.sign ?? (place ? place.name[0]! : String(l.run!.n))
-      if (!s || !sees(rest, terrain, p.lat, p.lon) || s.x < 20 || s.x > width - 20 || s.y > height - bottom + 8 || s.y < top + size * 0.5 || out.some((o) => o.label === name || Math.hypot(o.x - s.x, o.y - s.y) < 38)) continue
+      const name = place?.sign ?? place?.name ?? String(l.run!.n)
+      if (!s || !sees(rest, terrain, p.lat, p.lon) || s.x < half(name) + 4 || s.x > width - half(name) - 4 || s.y > height - bottom + 8 || s.y < top + size * 0.5 || out.some((o) => o.label === name || (Math.abs(o.x - s.x) < half(o.label) + half(name) + 4 && Math.abs(o.y - s.y) < 34))) continue
       out.push({ id: l.id, label: name, color: PISTE_COLORS[place?.difficulty ?? 'unknown'], x: s.x, y: s.y })
     }
     return out.sort((a, b) => a.y - b.y)
-  }, [rest, terrain, legs, places, focus, following])
+  }, [rest, terrain, legs, places, focus, following, marks, members])
   const skier = useAnimatedStyle(() => ({ opacity: skierOn.value, transform: [{ translateX: skierX.value - 13 }, { translateY: skierY.value - 13 }, { scale: 0.6 + 0.4 * skierOn.value }] }))
 
   return (
@@ -281,14 +305,14 @@ export function Mountain(props: Props) {
       </GestureDetector>
       {!bare && <View pointerEvents="none" style={[styles.fade, { height: bottom + 90 }]}><Drift light={light} width={width} height={bottom + 90} /></View>}
       {signs.map((s, i) => (
-        <Animated.View key={s.id} entering={ZoomIn.delay(i * 45).springify().damping(15).stiffness(220)} exiting={FadeOut.duration(120)} style={[styles.post, { left: s.x - 30, top: s.y - 80 }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Piste ${s.label}`} disabled={!onFocus} hitSlop={6} onPress={() => { feel.tick(); onFocus?.(s.id) }}><Post label={s.label} color={s.color} /></Pressable>
+        <Animated.View key={s.id} entering={ZoomIn.delay(i * 45).springify().damping(15).stiffness(220)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[styles.post, s.label.length > 3 && styles.wide, { left: s.x - (s.label.length > 3 ? 65 : 30), top: s.y - 80 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Piste ${s.label}`} disabled={!onFocus} hitSlop={6} onPress={() => { feel.tick(); onFocus?.(s.id) }}>{s.label.length > 3 ? <NamePost name={s.label} color={s.color} /> : <Post label={s.label} color={s.color} />}</Pressable>
         </Animated.View>
       ))}
       {!following && members.map((m) => {
         const s = m.last && spot(m.last)
         return s && s.x > 0 && s.x < width && s.y < height - bottom + 30 && (
-          <Animated.View key={m.id} entering={ZoomIn.springify().damping(15).stiffness(220)} exiting={FadeOut.duration(120)} style={[styles.post, { left: s.x - 30, top: s.y - 80 }]}>
+          <Animated.View key={m.id} entering={ZoomIn.springify().damping(15).stiffness(220)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[styles.post, { left: s.x - 30, top: s.y - 80 }]}>
             <Pressable accessibilityRole="button" accessibilityLabel={m.username} onPress={() => onSelect?.(m.id)}><Post size={36} pole={34} label={initials(m.username)} color={m.id === meId ? SIGNAL : '#0d1b3a'} ring={talkers.includes(m.id) ? '#4ade80' : '#ffffff'} /></Pressable>
           </Animated.View>
         )
@@ -326,6 +350,7 @@ function broad(points: Fix[], scale: number) {
 const styles = StyleSheet.create({
   figure: { position: 'absolute', left: -40, right: -40, top: 0 }, digits: { fontFamily: FONT.sign, color: '#ffffff', textAlign: 'center', fontVariant: ['tabular-nums'] },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0 }, post: { position: 'absolute', width: 60, height: 80, alignItems: 'center', justifyContent: 'flex-end', transformOrigin: 'bottom' },
-  credit: { position: 'absolute', right: 24, fontFamily: FONT.text, fontSize: 10, opacity: 0.75 },
+  wide: { width: 130 },
+  credit: { position: 'absolute', right: 24, fontSize: 10, opacity: 0.75 },
   skier: { position: 'absolute', left: 0, top: 0, width: 26, height: 26, borderRadius: 13, backgroundColor: SIGNAL, borderWidth: 5, borderColor: '#ffffff' },
 })

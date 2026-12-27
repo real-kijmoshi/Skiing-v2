@@ -15,7 +15,7 @@ const STYLE = {
   layers: [{ id: 'osm', type: 'raster' as const, source: 'osm' }],
 }
 
-export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, scene, inset, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
+export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, scene, inset, around, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
   const camera = useRef<CameraRef>(null)
   const ready = useRef(false)
   const placed = useRef<string | number | null>(null)
@@ -37,7 +37,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   }), [resort])
 
   function show(duration: number) {
-    const places = framing(members, legs, focus)
+    const places = around ?? framing(members, legs, focus)
     if (!places.length || !ready.current) return false
     const v = frame(places, { width, height, top: inset.top + 40, right: 36, bottom: inset.bottom + 34, left: 36 }, 45)
     // MapLibre measures distance in zoom levels.
@@ -50,9 +50,9 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   useImperativeHandle(ref, () => ({ showEveryone: () => { show(400) } }))
   // Flies to a new day as soon as its track is there.
   const first = () => { if (placed.current !== scene && show(placed.current === null ? 0 : 1400)) placed.current = scene }
-  useEffect(first, [members, legs, scene])
+  useEffect(first, [members, legs, scene, around])
   // Zooms to a chosen run, and back out again.
-  useEffect(() => { if (placed.current !== null) show(900) }, [focus])
+  useEffect(() => { if (placed.current !== null) show(900) }, [focus, around])
 
   return (
     <Map style={StyleSheet.absoluteFill} mapStyle={STYLE} logo={false} attribution attributionPosition={{ top: inset.top + 64, left: 12 }}

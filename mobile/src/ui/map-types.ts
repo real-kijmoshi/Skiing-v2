@@ -19,6 +19,8 @@ export interface MapProps {
   scene: string | number
   /** Space covered by the header and the sheet, in points. */
   inset: { top: number; bottom: number }
+  /** What to fit instead of the track. */
+  around?: { lat: number; lon: number; alt: number | null }[]
   onSelect: (id: number) => void
 }
 /** The one loud colour: your line down the mountain, and the button that starts it. */

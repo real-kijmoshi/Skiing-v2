@@ -3,7 +3,7 @@ import { metres as format } from '../lib/format'
 import { LANDMARKS } from '../lib/story'
 import { T, useC } from './parts'
 
-const H = 340
+const H = 230
 
 /** All your vertical as one fall, drawn to scale against things of known height. */
 export function Fall({ metres }: { metres: number }) {

@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto'
 import type { DB } from './db.js'
-import type { Day, DaySummary, Fix, LeaderRow, Member, Metric, Run, Stats, Totals } from '../shared/types.js'
+import type { Day, DaySummary, Fix, Friend, LeaderRow, Member, Metric, Run, Stats, Totals, User } from '../shared/types.js'
+import { distance } from '../shared/geo.js'
 import { advance, closeRun, newTrack, totals, type Track } from './tracker.js'
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
@@ -223,6 +224,41 @@ export class Store {
       COALESCE(SUM(vertical),0) AS vertical, COALESCE(MAX(maxSpeed),0) AS maxSpeed, COALESCE(SUM(skiTime),0) AS skiTime,
       COALESCE(SUM(jumps),0) AS jumps, COALESCE(MAX(bestAir),0) AS bestAir, MAX(altitude) AS altitude
       FROM members WHERE user_id = ?`).get(userId) as Totals
+  }
+
+  /** Your days around a place, newest first, with everyone who was in them. */
+  daysNear(userId: number, at: { lat: number; lon: number }, within: number, limit: number) {
+    return this.days(userId).filter((d) => { const w = this.usual(d, userId); return w && distance(w, at) < within }).slice(0, limit)
+      .map((d) => ({ id: d.id, members: this.db.prepare('SELECT u.id, u.username FROM members m JOIN users u ON u.id = m.user_id WHERE m.day_id = ? AND m.runs > 0').all(d.id) as User[] }))
+  }
+  private spots = new Map<string, { lat: number; lon: number } | null>()
+  /** whereabouts() reads a whole track, so finished days are remembered. */
+  usual(d: DaySummary, userId: number) {
+    const key = `${d.id}/${userId}/${d.endedAt ? d.mine.runs : 'open'}`
+    if (d.endedAt && this.spots.has(key)) return this.spots.get(key)!
+    const w = this.whereabouts(d.id, userId)
+    if (d.endedAt) { if (this.spots.size > 5000) this.spots.clear(); this.spots.set(key, w) }
+    return w
+  }
+  points(dayId: number, userId: number, from: number, to: number) {
+    return this.db.prepare('SELECT lat, lon FROM positions WHERE day_id = ? AND user_id = ? AND t BETWEEN ? AND ? ORDER BY t').all(dayId, userId, from, to) as { lat: number; lon: number }[]
+  }
+
+  /** Everyone you have shared a day with, whoever you skied with last first. */
+  friends(userId: number): Friend[] {
+    const rows = this.db.prepare(`SELECT u.id, u.username, d.id AS dayId, d.name, d.location, d.started_at AS startedAt, d.ended_at AS endedAt,
+        a.runs AS myRuns, a.vertical AS myVertical, b.runs, b.vertical, b.last, b.track
+      FROM members a JOIN members b ON b.day_id = a.day_id AND b.user_id <> a.user_id JOIN days d ON d.id = a.day_id JOIN users u ON u.id = b.user_id
+      WHERE a.user_id = ? ORDER BY d.started_at DESC LIMIT 1000`).all(userId) as (User & { dayId: number; name: string; location: string | null; startedAt: number; endedAt: number | null; myRuns: number; myVertical: number; runs: number; vertical: number; last: string | null; track: string | null })[]
+    const by = new Map<number, Friend>()
+    for (const r of rows) {
+      let f = by.get(r.id)
+      if (!f) by.set(r.id, f = { id: r.id, username: r.username, days: [], live: null })
+      f.days.push({ dayId: r.dayId, name: r.name, location: r.location, startedAt: r.startedAt, mine: { runs: r.myRuns, vertical: r.myVertical }, theirs: { runs: r.runs, vertical: r.vertical } })
+      const last = !r.endedAt && r.last ? JSON.parse(r.last) as Fix : null
+      if (last && !f.live && Date.now() - last.t < 30 * 60_000) f.live = { dayId: r.dayId, phase: r.track ? (JSON.parse(r.track) as Track).phase : 'unknown', last }
+    }
+    return [...by.values()]
   }
 
   /** You and everyone you have shared a day with. */

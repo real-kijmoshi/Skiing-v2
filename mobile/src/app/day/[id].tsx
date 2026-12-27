@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutUp } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -11,6 +11,7 @@ import { clock, date, hours, initials, km, kmh, metres, runs, spoken } from '../
 import { feel } from '../../lib/haptics'
 import { FROM_ZERMATT, matterhorn } from '../../lib/home'
 import { lightAt } from '../../lib/light'
+import { goNear, place as mountainOf } from '../../lib/place'
 import { radio } from '../../lib/radio'
 import { recorder } from '../../lib/recorder'
 import { activityOf, myPlace, session, whereabouts } from '../../lib/session'
@@ -21,7 +22,8 @@ import { places, useResort, useTerrain, type Place } from '../../lib/track'
 import { Descent } from '../../ui/Descent'
 import { PISTE_COLORS, type MapHandle } from '../../ui/map-types'
 import { Mountain } from '../../ui/Mountain'
-import { Avatar, Button, Floating, FloatingButton, Group, Icon, Message, Row, Stats, T, tap, Words } from '../../ui/parts'
+import { Avatar, Button, Floating, Group, Icon, Message, Row, Stats, T, tap } from '../../ui/parts'
+import { Segments } from '../../ui/Segments'
 import { Sign } from '../../ui/Sign'
 import { SkiMap } from '../../ui/SkiMap'
 import { TalkButton } from '../../ui/TalkButton'
@@ -110,7 +112,7 @@ export default function DayScreen() {
 
   if (!day || !person) {
     return (
-      <Lit value={c}><View style={[styles.loading, { backgroundColor: c.bg, paddingTop: inset.top }]}>
+      <Lit value={c}><Stack.Screen options={{ ...HEADER, headerTintColor: c.text, headerStyle: CLEAR, headerTitle: '' }} /><View style={[styles.loading, { backgroundColor: c.bg, paddingTop: inset.top }]}>
         <Message>{error ?? 'Loading…'}</Message>
         <Button kind="plain" title="Back to your days" onPress={back} />
       </View></Lit>
@@ -132,11 +134,27 @@ export default function DayScreen() {
   const place = one && names.get(one.id)
   // Without elevation the ordinary map takes over.
   const flat = skied && (plain || broken || terrain === null)
+  /** Out of the day and onto the mountain itself, at one piste if there is a name for it. */
+  const visit = (slope?: string) => {
+    if (!last) return
+    goNear({ lat: last.lat, lon: last.lon, name: resort?.name ?? day!.location })
+    router.dismissTo('/')
+    if (slope) { mountainOf.show(slope); router.push('/slope') }
+  }
+  const ink = scrolled ? c.text : light.onSky
   const tall = Math.round(height * (height < 700 ? 0.56 : 0.6)), clear = inset.top + 66
 
   return (
     <Lit value={c}><View style={[styles.fill, { backgroundColor: c.bg }]}>
       <StatusBar style={scrolled && !light.dark ? 'dark' : 'light'} />
+      <Stack.Screen options={{
+        ...HEADER, headerTintColor: ink, headerStyle: scrolled ? { backgroundColor: c.bg } : CLEAR,
+        headerTitle: () => (scrolled ? <T kind="heading" color={ink} numberOfLines={1}>{day.name}</T> : flat ? null : <View style={styles.sky}><T kind="strong" color={ink} numberOfLines={1}>{day.location ?? resort?.name ?? 'On the mountain'}</T><T kind="note" color={ink}>{cursor ? clock(cursor.t) : `${date(day.startedAt)}${last ? `, ${clock(moment)}` : ''}`}</T></View>),
+        headerRight: () => <>
+          {!day.endedAt && <HeaderButton icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} color={ink} onPress={invite} />}
+          {skied && terrain !== null && !broken && <HeaderButton icon={{ ios: plain ? 'mountain.2.fill' : 'map', android: plain ? 'landscape' : 'map' }} label={plain ? 'Show the mountain' : 'Show the map'} color={ink} onPress={() => settings.change({ flat: !plain })} />}
+        </>,
+      }} />
       <ScrollView ref={page} scrollEventThrottle={32} onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > height * 0.5)} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: inset.bottom + (day.endedAt ? 40 : 120) }}>
         {flat ? (
           <View style={{ height: tall, overflow: 'hidden' }}>
@@ -150,8 +168,8 @@ export default function DayScreen() {
           <View style={styles.title}>
             <Animated.View key={cursor ? 'at' : focus ?? 'day'} entering={FadeIn.duration(180)} exiting={FadeOut.duration(80)} style={[styles.grow, styles.row]}>
               {cursor ? <Now at={cursor} leg={legs.find((l) => cursor.t >= l.startedAt && cursor.t <= l.endedAt)} names={names} /> : one?.run ? <>
-                <Sign size={56} label={place?.sign ?? (place ? place.name[0]! : String(one.run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} />
-                <View style={styles.grow}><T kind="title" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small" numberOfLines={1}>{clock(one.startedAt)}, {flat ? `${metres(one.run.vertical)} m down` : `${km(one.run.distance)} km`}, up to {kmh(one.run.maxSpeed)} km/h</T></View>
+                <Pressable disabled={!place} accessibilityRole="button" accessibilityLabel={place && `About ${place.name}`} onPress={() => { tap(); visit(place!.all[0]) }} style={({ pressed }) => pressed && styles.off}><Sign size={56} label={place?.sign ?? (place ? place.name[0]! : String(one.run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} /></Pressable>
+                <View style={styles.grow}><T kind="title"  numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small" numberOfLines={1}>{clock(one.startedAt)}, {flat ? `${metres(one.run.vertical)} m down` : `${km(one.run.distance)} km`}, up to {kmh(one.run.maxSpeed)} km/h</T></View>
               </> : <View style={styles.grow}><T kind="title" numberOfLines={day.name.length > 26 ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">{day.name}</T><T kind="small" numberOfLines={1}>{s.runs ? [person.id !== me && person.username, `${flat ? `${metres(s.vertical)} ` : ''}metres down`, runs(s.runs), `up to ${kmh(s.maxSpeed)} km/h`].filter(Boolean).join(', ') : day.endedAt ? 'No runs that day' : 'No runs yet'}</T></View>}
             </Animated.View>
             {!cursor && one && <Pressable accessibilityRole="button" accessibilityLabel="Back to the whole day" hitSlop={6} onPress={() => { tap(); show(null) }} style={styles.round}><Icon name={{ ios: 'xmark', android: 'close' }} size={22} /></Pressable>}
@@ -172,21 +190,15 @@ export default function DayScreen() {
               </View> : person.id === me && !tracking && <Tool icon={{ ios: 'book.fill', android: 'auto_stories' }} title="Your day in short" label="Your day in short" onPress={() => router.push(`/summary/${id}`)} />}
             </View>
           </View>}
-          <Words<Tab> options={[['runs', 'Pistes'], ['friends', day.members.length > 1 ? `Friends ${day.members.length - 1}` : 'Friends']]} value={tab} onChange={setTab} />
+          <Segments<Tab> options={[['runs', 'Pistes'], ['friends', day.members.length > 1 ? `Friends ${day.members.length - 1}` : 'Friends']]} value={tab} onChange={setTab} />
           {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={(m) => { select(m); page.current?.scrollTo({ y: 0, animated: true }) }} /> : <>
             {legs.length ? <Timeline legs={legs} places={names} focus={focus} onFocus={show} /> : <Message>{day.endedAt ? 'No runs on this day. That happens, and the day still counts.' : 'No runs yet. A run counts once you have dropped 30 metres.'}</Message>}
             {skiedLegs.length > 0 && <Stats items={[['Distance', km(s.distance), 'km'], ['Skiing', ...hours(s.skiTime)], ['Best air', s.jumps ? s.bestAir.toFixed(1) : '–', s.jumps ? 's' : undefined]]} />}
-            {resort && resort.pistes.length > 0 && <ResortCard resort={resort} names={names} />}
+            {resort && resort.pistes.length > 0 && <ResortCard resort={resort} names={names} onOpen={() => visit()} />}
             <Button kind="tinted" icon={{ ios: 'headphones', android: 'headphones' }} title="Ask your coach" onPress={() => router.push('/coach')} />
           </>}
         </View>
       </ScrollView>
-      <View pointerEvents="box-none" style={[styles.top, { paddingTop: inset.top + 4 }, scrolled && { backgroundColor: c.bg }]}>
-        <Round icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back to your days" solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={back} />
-        <View pointerEvents="none" style={styles.grow}>{scrolled ? <T kind="heading" numberOfLines={1}>{day.name}</T> : !flat && <><T kind="strong" color={light.onSky} numberOfLines={1}>{day.location ?? 'On the mountain'}</T><T kind="small" color={light.onSky}>{cursor ? clock(cursor.t) : `${date(day.startedAt)}${last ? `, ${clock(moment)}` : ''}`}</T></>}</View>
-        {!day.endedAt && <Round icon={{ ios: 'person.badge.plus', android: 'person_add' }} label={`Invite friends, code ${day.code.split('').join(' ')}`} solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={invite} />}
-        {skied && terrain !== null && !broken && <Round icon={{ ios: plain ? 'mountain.2.fill' : 'globe.europe.africa.fill', android: plain ? 'landscape' : 'map' }} label={plain ? 'Show the mountain' : 'Show the map'} solid={flat && !scrolled} color={scrolled ? c.text : light.onSky} onPress={() => settings.change({ flat: !plain })} />}
-      </View>
       {(speaking.length > 0 || news) && (
         <Animated.View entering={FadeInUp.duration(200)} exiting={FadeOutUp.duration(150)} pointerEvents="none" style={[styles.news, { top: inset.top + 58 }]}>
           <Floating style={styles.newsBox}>
@@ -215,10 +227,10 @@ function Now({ at, leg, names }: { at: Fix; leg?: Leg; names: Map<string, Place>
 function Tool({ icon, title, label, onPress }: { icon: React.ComponentProps<typeof Icon>['name']; title: string; label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={{ left: 8, right: 8 }} onPress={() => { tap(); onPress() }} style={({ pressed }) => [styles.tool, pressed && styles.off]}><Icon name={icon} size={18} color="#f23a0f" /><T kind="strong">{title}</T></Pressable>
 }
-/** A button on the sky. Over a map it needs something to stand on. */
-function Round({ solid, color, ...b }: { solid: boolean; color: string } & Parameters<typeof FloatingButton>[0]) {
-  if (solid) return <FloatingButton {...b} />
-  return <Pressable accessibilityRole="button" accessibilityLabel={b.label} onPress={() => { tap(); b.onPress() }} style={styles.round}><Icon name={b.icon} size={22} color={color} /></Pressable>
+const CLEAR = { backgroundColor: 'transparent' }
+const HEADER = { headerTransparent: true, headerShadowVisible: false, headerTitleAlign: 'center', headerBackButtonDisplayMode: 'minimal' } as const
+function HeaderButton({ color, ...b }: { icon: React.ComponentProps<typeof Icon>['name']; label: string; color: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={b.label} hitSlop={4} onPress={() => { tap(); b.onPress() }} style={({ pressed }) => [styles.icon, pressed && styles.off]}><Icon name={b.icon} size={21} color={color} /></Pressable>
 }
 
 function Friends({ day, me, selected, talkers, onSelect }: { day: Day; me: number; selected: number; talkers: number[]; onSelect: (id: number) => void }) {
@@ -245,7 +257,7 @@ function Friends({ day, me, selected, talkers, onSelect }: { day: Day; me: numbe
 
 const SIGNS: [Difficulty, string][] = [['green', 'Green'], ['blue', 'Blue'], ['red', 'Red'], ['black', 'Black'], ['freeride', 'Freeride']]
 /** How much of the resort this person has skied today. */
-function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Place> }) {
+function ResortCard({ resort, names, onOpen }: { resort: Resort; names: Map<string, Place>; onOpen: () => void }) {
   const done = new Set([...names.values()].filter((p) => p.difficulty).flatMap((p) => p.all))
   const signs = SIGNS.map(([d, label]) => {
     const all = new Set(resort.pistes.flatMap((p) => (p.difficulty === d && p.name ? [p.name] : [])))
@@ -264,6 +276,7 @@ function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Plac
           </View>
         ))}
       </View>
+      <Group><Row title="Look around this mountain" chevron onPress={onOpen} /></Group>
       <T kind="note" dim accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}>Piste data © OpenStreetMap contributors</T>
     </View>
   )
@@ -272,7 +285,7 @@ function ResortCard({ resort, names }: { resort: Resort; names: Map<string, Plac
 const styles = StyleSheet.create({
   fill: { flex: 1 }, grow: { flex: 1 }, loading: { flex: 1, justifyContent: 'center' }, page: { paddingHorizontal: EDGE, gap: 24, marginTop: -34 }, title: { flexDirection: 'row', alignItems: 'center', minHeight: 66 }, row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   chart: { gap: 6 }, tools: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tool: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }, hops: { flexDirection: 'row', alignItems: 'center', marginRight: -10 }, of: { minWidth: 64, textAlign: 'center' }, off: { opacity: 0.35 }, speed: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
-  top: { position: 'absolute', left: 0, right: 0, top: 0, paddingLeft: 10, paddingRight: 12, paddingBottom: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }, round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sky: { alignItems: 'center' }, icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 13 }, newsText: { flexShrink: 1 },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: EDGE, paddingTop: 10 }, control: { flex: 1 },
   resort: { gap: 6 }, signs: { flexDirection: 'row', gap: 20, paddingVertical: 6 }, sign: { alignItems: 'center', gap: 4 },

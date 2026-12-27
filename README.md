@@ -3,6 +3,11 @@
 A ski day app for you and your friends: a native app for iPhone and Android, plus a web app that runs in any browser.
 The apps need the server below, which you host yourself.
 
+- **The mountain, now**: open the app on the real terrain in 3D, in the light it has at this hour. Tap a sign to fly to that piste
+  and see how steep it is, when it has sun, which lift goes there and when you skied it. Friends stand where they are
+- **Look around anywhere**: 30 well-known mountains, or wherever you are standing
+- **Weather up there**: temperature, wind, new snow and the next hours
+- **Every piste**: search them, or list the ones you haven't skied yet or that are in the sun
 - **Your metres behind your mountain**: in the phone apps each day is the real terrain in 3D, lit by the sun as it stood on your last run, with the metres you skied behind the ridge
 - **Relive it**: slide along the day and the sun, your line and the metres follow. Open one run to see its real slope and where you were fastest
 - **Your day in short**: when you stop, the day is told in a few pages: how far down, how fast, the longest run, and how it compares with your own earlier days
@@ -15,7 +20,7 @@ The apps need the server below, which you host yourself.
 - **AI coaches**: Greta (technique), Max (pace and line) and Kai (freestyle) give a tip after each run and answer questions, by text or voice
 - **Lessons**: seven short drills read aloud step by step
 - **Music**: in the iPhone and Android apps, keep any music app playing and it turns down for messages. The web app plays your own audio files, or a beat that follows your speed
-- **Leaderboards** among people you've skied with
+- **Friends**: who is out now, the days you had together, and how you compare. Leaderboards are among people you've skied with
 - **No signal?** Your track is saved on the phone and uploads later
 
 ## Run it
@@ -44,6 +49,7 @@ Copy `.env.example` to `.env`.
 | `COACH_MODEL` | Use a different Claude model |
 | `OVERPASS_URL` | Server for piste and lift data. Default: OpenStreetMap's public Overpass API, free and without a key |
 | `TERRAIN_URL` | Server for elevation tiles. Default: the open Terrain Tiles on AWS, free and without a key |
+| `WEATHER_URL` | Server for the weather. Default: Open-Meteo, free without a key for non-commercial use |
 | `PORT` | Default 3000 |
 | `DB_PATH` | Default `data/skiing.db` |
 | `TRUST_PROXY` | Number of reverse proxies in front of the server |
@@ -55,6 +61,9 @@ It sends no names and no exact positions. OpenStreetMap doesn't know which lifts
 The shape of the mountains comes from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, with data from NASA, USGS,
 Copernicus and national surveys). The server asks for map tiles around a day's track, which are a few kilometres wide, and keeps them.
 If they can't be loaded, the app shows an ordinary map instead.
+
+The weather comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). The server asks for a place rounded to about a kilometre
+and keeps the answer for half an hour. If it can't be loaded, the app leaves the weather out.
 
 The coach gets the skier's name, the day's name and stats, and the chat. It never gets positions.
 
@@ -70,6 +79,7 @@ The app is in `mobile/`: one Expo (React Native) codebase with native controls o
 
 | | iPhone | Android |
 | --- | --- | --- |
+| Tabs, titles, search and sheets | The system's own, light or dark | The system's own, light or dark |
 | Mountain | Real terrain drawn by the app. Your line is orange and gets wider with speed | Same |
 | Map, one tap away | Apple's 3D satellite map | OpenStreetMap, tilted but flat |
 | Ski day | Mountain, replay and the pistes and lifts you took, with their real names and numbers | Same |
@@ -116,13 +126,16 @@ their account and data in the app.
 | `server/live.ts` | WebSocket: live updates and walkie-talkie |
 | `server/resorts.ts` | Pistes and lifts from OpenStreetMap |
 | `server/terrain.ts` | Elevation around a track |
+| `server/mountains.ts` | A mountain now: pistes, weather and your days there |
+| `server/weather.ts` | Weather from Open-Meteo |
 | `server/coach.ts` | AI coach |
 | `shared/` | Types, coaches, lessons, audio codec, jump detection, position of the sun |
 | `web/src/` | Web app |
 | `mobile/src/app/` | iPhone and Android screens |
 | `mobile/src/ui/Mountain.tsx` | The 3D mountain; `lib/relief.ts` draws it and `lib/camera.ts` finds where to stand |
+| `mobile/src/lib/slopes.ts` | What a piste is like: length, steepness, sun and its lift |
 | `mobile/src/lib/` | Background tracking, live session, voice and radio |
 
-Typefaces: [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) and [Mona Sans](https://github.com/github/mona-sans), both under the SIL Open Font License 1.1.
+Typeface for names and figures: [Sofia Sans](https://github.com/lettersoup/Sofia-Sans), under the SIL Open Font License 1.1.
 
 Version 2 uses a new database file and API. Data from version 1 isn't imported: its accounts had no passwords.

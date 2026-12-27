@@ -58,5 +58,5 @@ const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: -12 }, grow: { flex: 1 }, change: { minHeight: 44, paddingHorizontal: 0, paddingVertical: 8 },
   mine: { alignSelf: 'flex-end', maxWidth: '86%', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 12 }, said: { borderLeftWidth: 4, paddingLeft: 16 }, answer: { fontSize: 18, lineHeight: 26 },
   block: { gap: 10 }, asks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center' },
-  ask: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 28, padding: 6 }, askInput: { flex: 1, fontFamily: FONT.text, fontSize: 16, lineHeight: 22, paddingHorizontal: 14, paddingVertical: 10, maxHeight: 110 }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  ask: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 28, padding: 6 }, askInput: { flex: 1, fontSize: 16, lineHeight: 22, paddingHorizontal: 14, paddingVertical: 10, maxHeight: 110 }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 })

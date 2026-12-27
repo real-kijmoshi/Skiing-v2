@@ -1,20 +1,20 @@
 import { Alert, Linking } from 'react-native'
-import { router, useIsFocused } from 'expo-router'
+import { router } from 'expo-router'
 import type { Totals } from '@shared/types'
-import { account } from '../../lib/account'
-import { useGet } from '../../lib/api'
-import { km, kmh, hours } from '../../lib/format'
-import { outbox } from '../../lib/outbox'
-import { signOut } from '../../lib/session'
-import { StatusBar } from 'expo-status-bar'
-import { Fall } from '../../ui/Fall'
-import { Group, Message, Row, Stats, T } from '../../ui/parts'
-import { Screen } from '../../ui/Screen'
+import { account } from '../../../lib/account'
+import { useGet } from '../../../lib/api'
+import { date, km, kmh, hours } from '../../../lib/format'
+import { outbox } from '../../../lib/outbox'
+import { place, useSpot } from '../../../lib/place'
+import { signOut } from '../../../lib/session'
+import { Fall } from '../../../ui/Fall'
+import { Group, Message, Row, Stats, T } from '../../../ui/parts'
+import { Page } from '../../../ui/Page'
 
 export default function You() {
   const { login } = account.useValue()
   const { data, error, reload } = useGet<{ totals: Totals }>('/me')
-  const focused = useIsFocused()
+  const { yours } = useSpot()
   const t = data?.totals
   function askSignOut() {
     const waiting = outbox.waiting()
@@ -23,14 +23,16 @@ export default function You() {
     ])
   }
   return (
-    <Screen refresh={reload} title={login?.username}>
-      {focused && <StatusBar style="dark" />}
+    <Page large refresh={reload} title={login?.username ?? 'You'}>
       {t ? <>
         <Fall metres={t.vertical} />
         {t.runs > 0 && <Stats items={[
           ['Ski days', String(t.days)], ['Runs', String(t.runs)], ['Distance', km(t.distance), 'km'], ['Top speed', String(kmh(t.maxSpeed)), 'km/h'], ['Skiing', ...hours(t.skiTime)], ['Best air', t.bestAir ? t.bestAir.toFixed(1) : '–', t.bestAir ? 's' : undefined],
         ]} />}
       </> : error && <Message retry={reload}>{error}</Message>}
+      {!!yours?.length && <Group title={yours.length === 1 ? 'Your mountain' : 'Your mountains'}>
+        {yours.map((m) => <Row key={`${m.lat},${m.lon}`} title={m.name ?? 'Unnamed mountain'} detail={`Last on ${date(m.lastAt)}`} value={`${m.days} ${m.days === 1 ? 'day' : 'days'}`} chevron onPress={() => { place.go({ lat: m.lat, lon: m.lon, name: m.name }); router.navigate('/') }} />)}
+      </Group>}
       <Group title="Settings">
         <Row title="Voice and coach" chevron onPress={() => router.push('/voice')} />
         <Row title="Location and microphone" chevron onPress={() => void Linking.openSettings()} />
@@ -40,7 +42,7 @@ export default function You() {
         <Row title="Log out" onPress={askSignOut} />
         <Row title="Delete account" danger onPress={() => router.push('/delete')} />
       </Group>
-      <T kind="note" dim onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')} accessibilityRole="link">Pistes and lifts © OpenStreetMap contributors and OpenSnowMap. Elevation from Terrain Tiles: Mapzen, NASA, USGS, Copernicus and national surveys.</T>
-    </Screen>
+      <T kind="note" dim onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')} accessibilityRole="link">Pistes and lifts © OpenStreetMap contributors and OpenSnowMap. Elevation from Terrain Tiles: Mapzen, NASA, USGS, Copernicus and national surveys. Weather by Open-Meteo.com, CC BY 4.0.</T>
+    </Page>
   )
 }

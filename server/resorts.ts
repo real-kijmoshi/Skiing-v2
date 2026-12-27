@@ -7,6 +7,8 @@ const KEEP = 30 * 24 * 3600_000
 const PAUSE = 5 * 60_000
 const GRID = 0.05
 const REACH = 0.06
+const grid = (n: number) => Math.round(n / GRID) * GRID
+const keyOf = (at: { lat: number; lon: number }) => `${grid(at.lat).toFixed(2)},${grid(at.lon).toFixed(2)}`
 
 interface Element {
   type: string; tags?: Record<string, string>; geometry?: { lat: number; lon: number }[]; center?: { lat: number; lon: number }
@@ -28,8 +30,7 @@ export class Resorts {
   constructor(private db: DB, private load: Load = overpass) {}
 
   async near(at: { lat: number; lon: number }): Promise<Resort | null> {
-    const lat = Math.round(at.lat / GRID) * GRID, lon = Math.round(at.lon / GRID) * GRID
-    const key = `${lat.toFixed(2)},${lon.toFixed(2)}`
+    const lat = grid(at.lat), lon = grid(at.lon), key = keyOf(at)
     const row = this.db.prepare('SELECT data, fetched_at FROM resorts WHERE key = ?').get(key) as { data: string; fetched_at: number } | undefined
     const old = row ? JSON.parse(row.data) as Resort : null
     if (row && row.fetched_at > Date.now() - KEEP) return old
@@ -40,6 +41,12 @@ export class Resorts {
       this.loading.set(key, job)
     }
     return (await job) ?? old
+  }
+
+  /** What is already here, without asking anyone. */
+  stored(at: { lat: number; lon: number }): Resort | null {
+    const row = this.db.prepare('SELECT data FROM resorts WHERE key = ?').get(keyOf(at)) as { data: string } | undefined
+    return row ? JSON.parse(row.data) : null
   }
 
   private async fetch(key: string, lat: number, lon: number): Promise<Resort | null> {

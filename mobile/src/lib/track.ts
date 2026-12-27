@@ -74,7 +74,7 @@ function keep(key: string, data: Terrain) {
 
 export interface Place { /** The number on the sign, if it has one. */ sign: string | null; name: string; difficulty: Difficulty | null; all: string[] }
 /** "30 Riffel" is number 30, called Riffel. */
-function onSign(name: string) {
+export function onSign(name: string) {
   const m = /^(\d+[a-z]?)(?:\s+(.+))?$/i.exec(name)
   return { sign: m?.[1] ?? null, name: m?.[2] ?? name }
 }

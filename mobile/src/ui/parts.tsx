@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native'
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
 import { feel } from '../lib/haptics'
 import { FONT, useColors, type Colors } from './theme'
@@ -10,11 +10,11 @@ type SymbolName = SymbolViewProps['name']
 export const useC: () => Colors = useColors
 
 const figures: TextStyle = { fontVariant: ['tabular-nums'] }
-const text = { fontFamily: FONT.text }, bold = { fontFamily: FONT.bold }, sign = { fontFamily: FONT.sign, letterSpacing: -0.3 }
+const text = { fontWeight: '400' } as const, bold = { fontWeight: '600' } as const, sign = { fontFamily: FONT.sign, letterSpacing: -0.3 }
 const sizes = {
-  display: { fontSize: 68, lineHeight: 68, ...sign }, title: { fontSize: 42, lineHeight: 44, ...sign }, heading: { fontSize: 32, lineHeight: 36, ...sign },
-  body: { fontSize: 16, lineHeight: 22, ...text }, strong: { fontSize: 16, lineHeight: 22, ...bold },
-  small: { fontSize: 14, lineHeight: 19, ...text }, note: { fontSize: 13, lineHeight: 17, ...text },
+  display: { fontSize: 68, lineHeight: 68, ...sign }, title: { fontSize: 40, lineHeight: 42, ...sign }, heading: { fontSize: 28, lineHeight: 32, ...sign },
+  body: { fontSize: 17, lineHeight: 22, ...text }, strong: { fontSize: 17, lineHeight: 22, ...bold },
+  small: { fontSize: 15, lineHeight: 20, ...text }, note: { fontSize: 13, lineHeight: 18, ...text },
   number: { fontSize: 46, lineHeight: 48, ...sign }, huge: { fontSize: 130, lineHeight: 132, ...sign, letterSpacing: -2 },
 } satisfies Record<string, TextStyle>
 
@@ -57,48 +57,22 @@ export function Floating({ children, style }: { children: ReactNode; style?: Sty
   return <View style={[styles.floating, { backgroundColor: c.bg }, style]}>{children}</View>
 }
 
-/** Plain words to choose from. The chosen one is underlined in the signal colour. */
-export function Words<K extends string>({ options, value, onChange }: { options: [K, string][]; value: K; onChange: (k: K) => void }) {
-  const c = useC()
-  return (
-    <View accessibilityRole="tablist" style={styles.words}>
-      {options.map(([k, label]) => (
-        <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: k === value }} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }} onPress={() => { if (k !== value) { tap(); onChange(k) } }}>
-          <T kind="heading" maxFontSizeMultiplier={1.2} color={k === value ? c.text : c.dim}>{label}</T>
-          <View style={[styles.underline, k === value && { backgroundColor: c.accent }]} />
-        </Pressable>
-      ))}
-    </View>
-  )
-}
-
-export function FloatingButton({ icon, label, title, onPress }: { icon: SymbolName; label: string; title?: string; onPress: () => void }) {
-  return (
-    <Floating>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={() => { tap(); onPress() }} style={styles.floatingButton}>
-        <Icon name={icon} size={20} />
-        {title && <T kind="strong" maxFontSizeMultiplier={1.3}>{title}</T>}
-      </Pressable>
-    </Floating>
-  )
-}
-
 /** An inset group of rows, as in iOS Settings. */
-export function Group({ title, note, children }: { title?: string; note?: string; children: ReactNode }) {
+export function Group({ title, note, inset = 0, action, children }: { title?: string; note?: string; /** Where the lines between rows begin, past a sign. */ inset?: number; action?: ReactNode; children: ReactNode }) {
   const c = useC()
   const rows = (Array.isArray(children) ? children.flat() : [children]).filter(Boolean)
   return (
     <View style={styles.group}>
-      {title && <T kind="heading" accessibilityRole="header" style={styles.groupTitle}>{title}</T>}
-      <View style={[styles.lines, { borderColor: c.line }]}>
+      {title && <View style={styles.groupHead}><T kind="heading" accessibilityRole="header" style={styles.groupTitle}>{title}</T>{action}</View>}
+      <View style={[styles.card, { backgroundColor: c.card }]}>
         {rows.map((row, i) => (
           <View key={(row as { key?: string }).key ?? i}>
-            {i > 0 && <View style={[styles.separator, { backgroundColor: c.line }]} />}
+            {i > 0 && <View style={[styles.separator, inset > 0 && { marginLeft: inset }, { backgroundColor: c.line }]} />}
             {row}
           </View>
         ))}
       </View>
-      {note && <T kind="note" dim style={styles.groupTitle}>{note}</T>}
+      {note && <T kind="note" dim style={styles.groupNote}>{note}</T>}
     </View>
   )
 }
@@ -174,16 +148,14 @@ export function Message({ children, retry }: { children: string; retry?: () => v
 }
 
 const styles = StyleSheet.create({
-  center: { textAlign: 'center' }, loud: { fontSize: 19, lineHeight: 24 }, unit: { letterSpacing: 0 }, stat3: { fontSize: 42, lineHeight: 44 },
-  button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  center: { textAlign: 'center' }, loud: { fontSize: 18, lineHeight: 24 }, unit: { letterSpacing: 0, fontFamily: Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui' }) }, stat3: { fontSize: 42, lineHeight: 44 },
+  button: { minHeight: 52, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   floating: { borderRadius: 24, overflow: 'hidden' },
-  floatingButton: { minWidth: 48, minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  group: { gap: 8 }, groupTitle: {},
-  lines: { borderTopWidth: 1.5, borderBottomWidth: 1.5 }, separator: { height: 1 },
-  row: { minHeight: 56, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  group: { gap: 8 }, groupTitle: { flex: 1 }, groupHead: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingHorizontal: 4 }, groupNote: { paddingHorizontal: 16 }, card: { borderRadius: 22, overflow: 'hidden' },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowMain: { flex: 1, gap: 1 }, rowValue: { alignItems: 'flex-end', gap: 1, flexShrink: 0, maxWidth: '55%' },
-  field: { paddingTop: 10, paddingBottom: 8 }, input: { paddingVertical: 4, minHeight: 32 },
-  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 }, underline: { height: 4 },
+  field: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 }, input: { paddingVertical: 4, minHeight: 32 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }, stat: { width: '33.33%', paddingRight: 8 },
   cursor: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', borderWidth: 7, borderColor: '#f23a0f' },
   message: { paddingVertical: 16, gap: 16, alignItems: 'flex-start' },

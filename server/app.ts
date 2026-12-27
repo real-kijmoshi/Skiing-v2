@@ -13,7 +13,9 @@ import { Live } from './live.js'
 import { Resorts } from './resorts.js'
 import { Terrains } from './terrain.js'
 import { pack } from '../shared/terrain.js'
+import { Mountains } from './mountains.js'
 import { Store } from './store.js'
+import { Weathers } from './weather.js'
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message) } }
 
@@ -41,6 +43,7 @@ const ask = z.object({
   history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(2000) })).max(12)
     .refine((h) => !h.length || h[0]!.role === 'user', 'History must start with the skier').default([]),
 })
+const place = z.object({ lat: z.coerce.number().min(-75).max(75), lon: z.coerce.number().min(-180).max(180) })
 const metric = z.enum(['maxSpeed', 'distance', 'vertical', 'runs', 'bestAir'])
 const param = (v: unknown) => {
   const n = Number(v)
@@ -48,7 +51,7 @@ const param = (v: unknown) => {
   return n
 }
 
-export interface Options { webDir?: string; coach?: Coach; resorts?: Resorts; terrains?: Terrains; trustProxy?: number; loginLimit?: number }
+export interface Options { webDir?: string; coach?: Coach; resorts?: Resorts; terrains?: Terrains; weathers?: Weathers; trustProxy?: number; loginLimit?: number }
 
 export function createApp(db: DB, opts: Options = {}) {
   const app = express()
@@ -58,6 +61,7 @@ export function createApp(db: DB, opts: Options = {}) {
   const coach = opts.coach ?? new Coach()
   const resorts = opts.resorts ?? new Resorts(db)
   const terrains = opts.terrains ?? new Terrains(db)
+  const mountains = new Mountains(store, resorts, opts.weathers ?? new Weathers())
   const live = new Live(server, auth, store)
   app.set('trust proxy', opts.trustProxy ?? 0)
 
@@ -209,6 +213,21 @@ export function createApp(db: DB, opts: Options = {}) {
     const track = store.extent(day.id, me(res).id)
     if (!track) return void res.status(204).end()
     const terrain = await terrains.around(track)
+    if (!terrain) throw new HttpError(503, 'Elevation data is not available right now')
+    res.type('application/octet-stream').send(Buffer.from(pack(terrain).buffer))
+  })
+  /** The mountain itself, with or without a day there. */
+  const placeLimiter = rateLimit({
+    windowMs: 60 * 60_000, limit: 200, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (_req, res) => String(me(res as Response).id),
+    message: { error: 'That was a lot of mountains. Try again in a while.' },
+  })
+  app.get('/api/friends', (_req, res) => { res.json(store.friends(me(res).id)) })
+  app.get('/api/mountains', (_req, res) => { res.json(mountains.yours(me(res).id)) })
+  app.get('/api/mountain', placeLimiter, async (req, res) => { res.json(await mountains.at(me(res).id, place.parse(req.query))) })
+  app.get('/api/mountain/terrain', placeLimiter, async (req, res) => {
+    const { lat, lon } = place.parse(req.query)
+    const terrain = await terrains.around({ north: lat, south: lat, west: lon, east: lon })
     if (!terrain) throw new HttpError(503, 'Elevation data is not available right now')
     res.type('application/octet-stream').send(Buffer.from(pack(terrain).buffer))
   })

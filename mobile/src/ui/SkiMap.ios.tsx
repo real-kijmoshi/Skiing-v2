@@ -17,7 +17,7 @@ const Pistes = memo(function Pistes({ resort }: { resort: Resort }) {
 })
 
 /** Apple's 3D satellite map with the resort's pistes and lifts on top. */
-export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, satellite, scene, inset, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
+export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, resort, satellite, scene, inset, around, onSelect, ref }: MapProps & { ref: Ref<MapHandle> }) {
   const map = useRef<MapView>(null)
   const ready = useRef(false)
   const placed = useRef<string | number | null>(null)
@@ -25,7 +25,7 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   const lines = useMemo(() => legs.filter((l) => l.points.length > 1).map((l) => ({ id: l.id, run: l.kind === 'run', at: coords(l.points) })), [legs])
 
   function show(animated: boolean) {
-    const places = framing(members, legs, focus)
+    const places = around ?? framing(members, legs, focus)
     if (!places.length || !ready.current) return false
     const v = frame(places, { width, height, top: inset.top + 40, right: 36, bottom: inset.bottom + 34, left: 36 })
     const camera = { center: { latitude: v.lat, longitude: v.lon }, heading: v.heading, pitch: v.pitch, altitude: v.distance * Math.cos((v.pitch * Math.PI) / 180) }
@@ -36,9 +36,9 @@ export function SkiMap({ members, meId, selected, talkers, legs, focus, cursor, 
   useImperativeHandle(ref, () => ({ showEveryone: () => { show(true) } }))
   // Flies to a new day as soon as its track is there.
   const first = () => { if (placed.current !== scene && show(placed.current !== null)) placed.current = scene }
-  useEffect(first, [members, legs, scene])
+  useEffect(first, [members, legs, scene, around])
   // Zooms to a chosen run, and back out again.
-  useEffect(() => { if (placed.current !== null) show(true) }, [focus])
+  useEffect(() => { if (placed.current !== null) show(true) }, [focus, around])
 
   return <>
     <MapView ref={map} style={StyleSheet.absoluteFill} mapType={satellite ? 'hybridFlyover' : 'standard'} showsCompass={false} pitchEnabled
