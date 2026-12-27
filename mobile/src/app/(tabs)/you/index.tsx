@@ -10,7 +10,7 @@ import { Group, Message, Row, Stats, T } from '../../../ui/parts'
 import { Screen } from '../../../ui/Screen'
 
 export default function You() {
-  const { login } = account.use()
+  const { login } = account.useValue()
   const { data, error, reload } = useGet<{ totals: Totals }>('/me')
   const t = data?.totals
   function askSignOut() {

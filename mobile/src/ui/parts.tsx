@@ -166,7 +166,7 @@ export function Stats({ items }: { items: [label: string, value: string, unit?: 
 export function Avatar({ text, me, selected, talking, size = 40 }: { text: string; me?: boolean; selected?: boolean; talking?: boolean; size?: number }) {
   const c = useC()
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: me ? '#ffffff' : '#10241f', borderColor: selected || talking ? c.accent : '#ffffff', borderWidth: selected || talking ? 3 : 2 }]}>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: me ? '#ffffff' : '#10241f', borderColor: selected || talking ? c.accent : me ? '#10241f' : '#ffffff', borderWidth: selected || talking ? 3 : 2 }]}>
       <Text allowFontScaling={false} style={{ fontFamily: rounded, fontWeight: '700', fontSize: size * 0.36, color: me ? '#10241f' : '#ffffff' }}>{text}</Text>
     </View>
   )

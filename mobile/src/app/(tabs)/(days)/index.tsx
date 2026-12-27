@@ -9,7 +9,7 @@ import { Screen } from '../../../ui/Screen'
 
 export default function Days() {
   const { data, error, reload } = useGet<DaySummary[]>('/days')
-  const { day: tracking } = recorder.use()
+  const { day: tracking } = recorder.useValue()
   const active = data?.filter((d) => !d.endedAt) ?? []
   const past = data?.filter((d) => d.endedAt) ?? []
   return (

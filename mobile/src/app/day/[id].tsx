@@ -46,10 +46,10 @@ const NO_TRAIL: Fix[] = []
 
 export default function DayScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id)
-  const { day, error, connected, news } = session.use()
-  const rec = recorder.use()
-  const talk = radio.use()
-  const { satellite } = settings.use()
+  const { day, error, connected, news } = session.useValue()
+  const rec = recorder.useValue()
+  const talk = radio.useValue()
+  const { satellite } = settings.useValue()
   const c = useColors()
   const inset = useSafeAreaInsets()
   const me = account.login?.id ?? 0
@@ -211,8 +211,8 @@ function Runs({ day, me, person, detail, onSelect }: { day: Day; me: number; per
 
 function Coach({ bottom }: { bottom: number }) {
   const c = useC()
-  const { turns, thinking, coachError } = session.use()
-  const { coach } = settings.use()
+  const { turns, thinking, coachError } = session.useValue()
+  const { coach } = settings.useValue()
   const [text, setText] = useState('')
   function ask() {
     if (!text.trim() || thinking) return

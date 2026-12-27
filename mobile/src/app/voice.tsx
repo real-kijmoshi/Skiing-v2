@@ -13,7 +13,7 @@ const TOGGLES: [Switches & keyof Settings, string, string][] = [
 ]
 
 export default function VoiceSettings() {
-  const s = settings.use()
+  const s = settings.useValue()
   return (
     <Screen sheet>
       <Group title="Your coach">

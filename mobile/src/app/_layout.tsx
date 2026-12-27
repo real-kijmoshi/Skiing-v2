@@ -10,7 +10,7 @@ import { useColors } from '../ui/theme'
 
 export default function Root() {
   const c = useColors()
-  const { login } = account.use()
+  const { login } = account.useValue()
   useEffect(() => {
     if (login) {
       void outbox.flush()

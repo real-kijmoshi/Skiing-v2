@@ -4,7 +4,7 @@ import { Icon, T, useC } from './parts'
 
 export function TalkButton({ disabled }: { disabled: boolean }) {
   const c = useC()
-  const { mic } = radio.use()
+  const { mic } = radio.useValue()
   const live = mic === 'live'
   const ink = live ? c.onAccent : c.text
   return (
