@@ -244,6 +244,11 @@ export class Store {
     return this.db.prepare('SELECT lat, lon FROM positions WHERE day_id = ? AND user_id = ? AND t BETWEEN ? AND ? ORDER BY t').all(dayId, userId, from, to) as { lat: number; lon: number }[]
   }
 
+  /** Every point between two times. */
+  stretch(dayId: number, userId: number, from: number, to: number) {
+    return this.db.prepare('SELECT t, lat, lon, alt, speed, NULL AS accuracy FROM positions WHERE day_id = ? AND user_id = ? AND t BETWEEN ? AND ? ORDER BY t').all(dayId, userId, from, to) as Fix[]
+  }
+
   /** Everyone you have shared a day with, whoever you skied with last first. */
   friends(userId: number): Friend[] {
     const rows = this.db.prepare(`SELECT u.id, u.username, d.id AS dayId, d.name, d.location, d.started_at AS startedAt, d.ended_at AS endedAt,

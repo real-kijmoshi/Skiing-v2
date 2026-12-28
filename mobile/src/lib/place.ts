@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { Storage } from 'expo-sqlite/kv-store'
-import { FAMOUS } from './famous'
+import { FAMOUS } from '@shared/famous'
 import { distance } from '@shared/geo'
 import { offLine } from '@shared/match'
 import { middle, noonAt, slopesOf, sunOn, type Slope } from './slopes'

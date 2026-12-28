@@ -38,6 +38,7 @@ export default function Root() {
             <Stack.Screen name="slope" options={{ ...tall, sheetAllowedDetents: [0.46, 0.94], sheetLargestUndimmedDetentIndex: 0, contentStyle: { backgroundColor: GLASS.bg } }} />
             <Stack.Screen name="places" options={tall} />
             <Stack.Screen name="summary/[id]" options={{ animation: 'fade', animationDuration: 320 }} />
+            <Stack.Screen name="film/[id]" options={{ animation: 'fade', animationDuration: 320 }} />
             <Stack.Screen name="ride" options={{ animation: 'slide_from_bottom', gestureDirection: 'vertical' }} />
             <Stack.Screen name="coach" options={tall} />
             <Stack.Screen name="voice" options={tall} />

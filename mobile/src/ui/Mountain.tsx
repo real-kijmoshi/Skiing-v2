@@ -6,10 +6,10 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, ZoomIn, type SharedValue } from 'react-native-reanimated'
 import { heightAt, type Terrain } from '@shared/terrain'
 import type { Fix, Member, Resort } from '@shared/types'
-import { beyond, compose, lift, project, sees, skyline, slide, type View as Camera } from '../lib/camera'
+import { beyond, blend, chase, compose, lift, project, sees, skyline, slide, type View as Camera } from '../lib/camera'
 import { initials, metres } from '../lib/format'
 import { feel } from '../lib/haptics'
-import type { Light } from '../lib/light'
+import { mix, type Air, type Light } from '../lib/light'
 import { Relief, type Line } from '../lib/relief'
 import { evened, paceOf } from '../lib/pace'
 import type { Leg } from '../lib/timeline'
@@ -18,6 +18,7 @@ import { framing, PISTE_COLORS, SIGNAL } from './map-types'
 import { FloatingButton } from './parts'
 import { NamePost, Post } from './Sign'
 import { Drift, Shade, Sky } from './Sky'
+import { Snowfall } from './Snowfall'
 import { FONT } from './theme'
 
 interface Spot { lat: number; lon: number; alt: number | null }
@@ -39,6 +40,10 @@ interface Props {
   focus?: string | null
   /** Where a replay is. Your line is drawn only up to here, and the camera goes along. */
   cursor?: Fix | null
+  /** Someone else on the same run, for a race. */
+  rival?: { at: Fix; label: string; line: Fix[] } | null
+  /** Snow, rain and cloud up there. */
+  air?: Air | null
   /** What is shown, for example a day. When it changes, one mountain dissolves and the next one rises. */
   scene: string | number
   /** Places on the mountain with a sign of their own. */
@@ -88,7 +93,7 @@ export function Mountain(props: Props) {
   const [scene, setScene] = useState(props.scene)
   const leaving = props.scene !== scene
   if (!leaving) kept.current = props
-  const { terrain, light, figure, label, legs = NONE, places, resort, members = NONE, meId, talkers = NONE, focus = null, cursor = null, from, marks = NONE, around, chosen, onSwipe, onSelect, onFocus, onTap, onFail } = leaving ? { ...kept.current, onSwipe: props.onSwipe } : props
+  const { terrain, light, figure, label, legs = NONE, places, resort, members = NONE, meId, talkers = NONE, focus = null, cursor = null, rival = null, air = null, from, marks = NONE, around, chosen, onSwipe, onSelect, onFocus, onTap, onFail } = leaving ? { ...kept.current, onSwipe: props.onSwipe } : props
   const { width, height, top, bottom, bare, creditAt, full } = props
 
   useEffect(() => { props.onLight?.(light) }, [light])
@@ -104,13 +109,13 @@ export function Mountain(props: Props) {
   const veil = useRef(entered.current ? 0 : 1)
   const until = useRef<number | null>(null)
   const start = useRef<Camera | null>(null)
-  const goal = useRef<Fix | null>(null)
+  const goal = useRef<Fix | null>(null), other = useRef<Fix | null>(null)
   const [ready, setReady] = useState(false)
   const [rest, setRest] = useState<Camera | null>(null)
   const [moved, setMoved] = useState(false)
   const cam = useSharedValue<Camera | null>(null)
   const still = useReducedMotion()
-  const sun = useSharedValue(0), skierX = useSharedValue(0), skierY = useSharedValue(0), skierOn = useSharedValue(0)
+  const sun = useSharedValue(0), skierX = useSharedValue(0), skierY = useSharedValue(0), skierOn = useSharedValue(0), rivalX = useSharedValue(-99), rivalY = useSharedValue(-99)
 
   const text = typeof figure === 'number' ? metres(figure) : figure
   const digits = text.replace(/\D/g, '').length || text.length, gaps = text.length - (text.replace(/\D/g, '').length || text.length)
@@ -125,12 +130,8 @@ export function Mountain(props: Props) {
     return shown ? compose(points, terrain, { width, height, top: ridge + 26, bottom: full ? bottom + 30 : bottom, left: 34, right: 34 }, ridge, full) : null
   }, [scene, focus, terrain, shown, legs.length > 0, around, from, width, height, bottom, Math.round(ridge)])
 
-  const lines = useMemo<Line[]>(() => [
-    ...(resort?.lifts ?? []).map((l) => ({ color: '#4a5878', points: l.line.map(([lat, lon]) => ({ lat, lon, width: 1.1 })) })),
-    ...(resort?.pistes ?? []).map((p) => ({ color: PISTE_COLORS[p.difficulty], points: p.line.map(([lat, lon]) => ({ lat, lon, width: 1.7 })) })),
-    ...legs.filter((l) => l.kind === 'run' && (!focus || l.id === focus)).map((l) => ({ color: SIGNAL, track: true, points: broad(l.points, focus ? 1.5 : legs.length > 50 ? 0.75 : 1) })),
-    ...(chosen ?? []).map((line) => ({ color: SIGNAL, track: true, points: line.map(([lat, lon]) => ({ lat, lon, width: 4.5 })) })),
-  ], [resort, legs, focus, chosen])
+  const against = rival?.line
+  const lines = useMemo<Line[]>(() => linesOf(resort, legs, focus, chosen, against), [resort, legs, focus, chosen, against])
   const span = useMemo(() => { const r = legs.filter((l) => l.kind === 'run'); return r.length ? [r[0]!.startedAt, r.at(-1)!.endedAt] as const : null }, [legs])
 
   function draw() {
@@ -140,6 +141,8 @@ export function Mountain(props: Props) {
     sun.value = turn(v.heading, light.sun[0])
     const c = goal.current
     if (c && terrain) { const s = project({ lat: c.lat, lon: c.lon, alt: heightAt(terrain, c.lat, c.lon) }, v, width, height); skierX.value = s.x; skierY.value = s.y }
+    const o = other.current
+    if (o && terrain) { const s = project({ lat: o.lat, lon: o.lon, alt: heightAt(terrain, o.lat, o.lon) }, v, width, height); rivalX.value = s.x; rivalY.value = s.y } else rivalX.value = -99
     if (!g || !relief.current) return
     relief.current.draw(v, width, height, g.drawingBufferWidth / width, until.current, veil.current)
     g.endFrameEXP()
@@ -166,10 +169,11 @@ export function Mountain(props: Props) {
     try { relief.current = new Relief(gl.current as unknown as WebGL2RenderingContext, terrain) } catch (e) { console.warn('Relief:', e); onFail?.(); return }
     relief.current.light(light)
     relief.current.lines(lines)
+    relief.current.fog = air?.fog ?? 0
     draw()
     return () => { relief.current?.dispose(); relief.current = null }
   }, [ready, terrain])
-  useEffect(() => { relief.current?.light(light); draw() }, [light])
+  useEffect(() => { if (relief.current) { relief.current.fog = air?.fog ?? 0; relief.current.light(light) } draw() }, [light, air?.fog])
   useEffect(() => { relief.current?.lines(lines); draw() }, [lines])
 
   // Out: the number sinks, the mountain dissolves and steps back.
@@ -205,16 +209,26 @@ export function Mountain(props: Props) {
 
   // Along: the camera leans in over the skier and keeps the ridge where it was.
   const following = !!cursor
-  useEffect(() => { goal.current = cursor; until.current = cursor?.t ?? null; if (!following) draw() }, [cursor])
+  useEffect(() => { goal.current = cursor; other.current = rival?.at ?? null; until.current = cursor?.t ?? null; if (!following) draw() }, [cursor, rival?.at])
   useEffect(() => {
     if (!following || !terrain || !target || still) { skierOn.value = withTiming(following ? 1 : 0, { duration: 150 }); if (following) draw(); return }
     skierOn.value = withTiming(1, { duration: 150 })
     setRest(null)
     cancelAnimationFrame(frame.current)
     let n = 0, drop = now.current?.drop ?? target.drop
+    // One run alone: the camera flies down behind you.
+    const run = full && focus ? legs.find((l) => l.id === focus && l.points.length > 3)?.points : undefined, close = Math.max(1500, Math.min(2600, target.distance * 0.42))
+    let behind: Camera | null = null
     const loop = () => {
       const v = now.current ?? target, c = goal.current
-      if (c) {
+      if (c && run) {
+        if (!behind || n % 2 === 0) behind = chase(run as (Fix & { alt: number })[], c.t, terrain, close)
+        const next = blend(v, behind, 0.075)
+        // It stands in the middle of what the panel leaves free.
+        if (n % 4 === 0) drop = next.drop + Math.max(-160, Math.min(160, (top + height - bottom) / 2 + 20 - project({ lat: c.lat, lon: c.lon, alt: heightAt(terrain, c.lat, c.lon) }, next, width, height).y))
+        now.current = { ...next, drop: v.drop + (drop - v.drop) * 0.12 }
+        draw(); n++
+      } else if (c) {
         const k = 0.07, near = focus ? 0.4 : 0.6, lat = target.lat + (c.lat - target.lat) * near, lon = target.lon + (c.lon - target.lon) * near
         const next = { ...v, lat: v.lat + (lat - v.lat) * k, lon: v.lon + (lon - v.lon) * k, distance: v.distance + (target.distance * (focus ? 0.94 : 0.72) - v.distance) * k * 0.6, heading: v.heading + turn(v.heading, target.heading + Math.sin(n / 420) * 9) * k * 0.4, pitch: v.pitch + (target.pitch - v.pitch) * k }
         if (n % 4 === 0) {
@@ -292,7 +306,7 @@ export function Mountain(props: Props) {
   const spot = (p: { lat: number; lon: number }) => rest && terrain ? project({ lat: p.lat, lon: p.lon, alt: heightAt(terrain, p.lat, p.lon) }, rest, width, height) : null
   const signs = useMemo(() => {
     if (!rest || !terrain || following) return []
-    const half = (l: string) => (l.length > 3 ? Math.min(62, l.length * 3.4 + 12) : 17)
+    const half = (l: string) => (l.length > 3 ? Math.min(64, l.length * 3.4 + 12) : 17)
     const out: { id: string; label: string; color: string; x: number; y: number; at: Spot }[] = []
     const high = full ? 12 : 44
     // People stand in front of signs.
@@ -300,7 +314,7 @@ export function Mountain(props: Props) {
     for (const m of marks) {
       if (out.length > 8) break
       const s = spot(m)
-      if (!s || !sees(rest, terrain, m.lat, m.lon) || s.x < 20 || s.x > width - 20 || s.y > height - bottom + 8 || s.y < top + high || taken.some((o) => Math.abs(o.x - s.x) < half(m.label) + 22 && Math.abs(o.y - s.y) < 44) || s.x < half(m.label) + 6 || s.x > width - half(m.label) - 6 || out.some((o) => Math.abs(o.x - s.x) < half(o.label) + half(m.label) + 5 && Math.abs(o.y - s.y) < 34)) continue
+      if (!s || !sees(rest, terrain, m.lat, m.lon) || s.x < 20 || s.x > width - 20 || s.y > height - bottom + 8 || s.y < top + high || taken.some((o) => Math.abs(o.x - s.x) < half(m.label) + 22 && Math.abs(o.y - s.y) < 44) || s.x < half(m.label) + 6 || s.x > width - half(m.label) - 6 || out.some((o) => Math.abs(o.x - s.x) < half(o.label) + half(m.label) + 5 && Math.abs(o.y - s.y) < 34 + (o.label.length > 18 ? 14 : 0))) continue
       out.push({ id: m.id, label: m.label, color: m.color, x: s.x, y: s.y, at: ground(m) })
     }
     // The biggest runs get their sign first.
@@ -310,11 +324,12 @@ export function Mountain(props: Props) {
       const p = l.points[Math.floor(l.points.length * 0.3)]
       const s = p && spot(p)
       const name = place?.sign ?? place?.name ?? String(l.run!.n)
-      if (!s || !sees(rest, terrain, p.lat, p.lon) || s.x < half(name) + 4 || s.x > width - half(name) - 4 || s.y > height - bottom + 8 || s.y < top + (full ? 12 : size * 0.5) || taken.some((o) => Math.abs(o.x - s.x) < half(name) + 22 && Math.abs(o.y - s.y) < 44) || out.some((o) => o.label === name || (Math.abs(o.x - s.x) < half(o.label) + half(name) + 4 && Math.abs(o.y - s.y) < 34))) continue
+      if (!s || !sees(rest, terrain, p.lat, p.lon) || s.x < half(name) + 4 || s.x > width - half(name) - 4 || s.y > height - bottom + 8 || s.y < top + (full ? 12 : size * 0.5) || taken.some((o) => Math.abs(o.x - s.x) < half(name) + 22 && Math.abs(o.y - s.y) < 44) || out.some((o) => o.label === name || (Math.abs(o.x - s.x) < half(o.label) + half(name) + 4 && Math.abs(o.y - s.y) < 34 + (o.label.length > 18 ? 14 : 0)))) continue
       out.push({ id: l.id, label: name, color: PISTE_COLORS[place?.difficulty ?? 'unknown'], x: s.x, y: s.y, at: ground(p) })
     }
     return out.sort((a, b) => a.y - b.y)
   }, [rest, terrain, legs, places, focus, following, marks, members])
+  const ghost = useAnimatedStyle(() => ({ opacity: skierOn.value, transform: [{ translateX: rivalX.value - 15 }, { translateY: rivalY.value - 15 }] }))
   const skier = useAnimatedStyle(() => ({ opacity: skierOn.value, transform: [{ translateX: skierX.value - 13 }, { translateY: skierY.value - 13 }, { scale: 0.6 + 0.4 * skierOn.value }] }))
 
   return (
@@ -328,6 +343,7 @@ export function Mountain(props: Props) {
           <GLView style={StyleSheet.absoluteFill} msaaSamples={4} onContextCreate={(g) => { gl.current = g; setReady(true) }} />
         </View>
       </GestureDetector>
+      {air && <Snowfall air={air} width={width} height={height} />}
       {full && <Shade width={width} height={top + 60} />}
       {!bare && !full && <View pointerEvents="none" style={[styles.fade, { height: bottom + 90 }]}><Drift light={light} width={width} height={bottom + 90} /></View>}
       {signs.map((s, i) => (
@@ -338,11 +354,12 @@ export function Mountain(props: Props) {
       {!following && members.map((m) => {
         const s = m.last && spot(m.last)
         return s && s.x > 0 && s.x < width && (full || s.y < height - bottom + 30) && (
-          <Pin key={m.id} at={ground(m.last!)} cam={cam} width={width} height={height} half={30} delay={0}>
+          <Pin key={m.id} at={ground(m.last!)} cam={cam} width={width} height={height} half={30} delay={0} glide={!still}>
             <Pressable accessibilityRole="button" accessibilityLabel={m.username} onPress={() => onSelect?.(m.id)}><Post size={36} pole={34} label={initials(m.username)} color={m.id === meId ? SIGNAL : '#0d1b3a'} ring={talkers.includes(m.id) ? '#4ade80' : '#ffffff'} /></Pressable>
           </Pin>
         )
       })}
+      {rival && <Animated.View pointerEvents="none" style={[styles.ghost, ghost]}><Text allowFontScaling={false} style={styles.who}>{rival.label}</Text></Animated.View>}
       <Animated.View pointerEvents="none" style={[styles.skier, skier]} />
       {!bare && creditAt !== null && resort && resort.pistes.length > 0 && <Text style={[styles.credit, full ? [styles.onSnow, { bottom: bottom + 6 }] : { bottom: creditAt ?? bottom - 26, color: light.ink }]}>© OpenStreetMap contributors</Text>}
       {full && moved && !following && <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={[styles.back, { bottom: bottom + 28 }]}><FloatingButton icon={{ ios: 'arrow.up.left.and.down.right.and.arrow.up.right.and.down.left', android: 'zoom_out_map' }} label="Back to the whole view" onPress={back} /></Animated.View>}
@@ -351,12 +368,13 @@ export function Mountain(props: Props) {
 }
 
 /** Something standing on the mountain. It stays on its spot while the mountain moves. */
-function Pin({ at, cam, width, height, half, delay, children }: { at: Spot; cam: SharedValue<Camera | null>; width: number; height: number; half: number; delay: number; children: ReactNode }) {
-  const { lat, lon, alt } = at
+function Pin({ at, cam, width, height, half, delay, glide, children }: { /** Moves to its next place instead of jumping there. */ glide?: boolean; at: Spot; cam: SharedValue<Camera | null>; width: number; height: number; half: number; delay: number; children: ReactNode }) {
+  const y = useSharedValue(at.lat), x = useSharedValue(at.lon), z = useSharedValue(at.alt ?? 0)
+  useEffect(() => { const go = (v: SharedValue<number>, to: number) => { v.value = glide ? withTiming(to, { duration: 1600, easing: Easing.inOut(Easing.quad) }) : to }; go(y, at.lat); go(x, at.lon); go(z, at.alt ?? 0) }, [at.lat, at.lon, at.alt, glide])
   const place = useAnimatedStyle(() => {
-    const s = cam.value && project({ lat, lon, alt }, cam.value, width, height)
-    return { transform: [{ translateX: s ? s.x - half : -999 }, { translateY: s ? s.y - 80 : -999 }] }
-  }, [lat, lon, alt, width, height, half])
+    const s = cam.value && project({ lat: y.value, lon: x.value, alt: z.value }, cam.value, width, height)
+    return { transform: [{ translateX: s ? s.x - half : -999 }, { translateY: s ? s.y - 90 : -999 }] }
+  }, [width, height, half])
   return <Animated.View pointerEvents="box-none" style={[styles.post, { width: half * 2 }, place]}><Animated.View entering={ZoomIn.delay(delay).springify().damping(15).stiffness(220)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={styles.foot}>{children}</Animated.View></Animated.View>
 }
 
@@ -376,6 +394,17 @@ function useCount(to: number | null, now: boolean, scene: unknown) {
   return now ? to : value
 }
 
+/** Pistes and lifts, and the runs on them. Behind your own runs the pistes step back, because there colour means speed. */
+export function linesOf(resort: Resort | null | undefined, legs: Leg[], focus: string | null, chosen?: [number, number][][], against?: Fix[]): Line[] {
+  const quiet = legs.some((l) => l.kind === 'run')
+  return [
+    ...(resort?.lifts ?? []).map((l) => ({ color: quiet ? '#8494b3' : '#4a5878', clear: 12, points: l.line.map(([lat, lon]) => ({ lat, lon, width: quiet ? 0.8 : 1.1 })) })),
+    ...(resort?.pistes ?? []).map((p) => ({ color: quiet ? mix(PISTE_COLORS[p.difficulty], '#a9bbd8', 0.72) : PISTE_COLORS[p.difficulty], clear: 24, points: p.line.map(([lat, lon]) => ({ lat, lon, width: quiet ? 1.2 : 1.7 })) })),
+    ...(against ? [{ color: '#0d1b3a', points: against.map((p) => ({ lat: p.lat, lon: p.lon, width: 2.6 })) }] : []),
+    ...legs.filter((l) => l.kind === 'run' && (!focus || l.id === focus)).map((l) => ({ color: SIGNAL, track: true, points: broad(l.points, focus ? 1.5 : legs.length > 50 ? 0.75 : 1) })),
+    ...(chosen ?? []).map((line) => ({ color: SIGNAL, track: true, points: line.map(([lat, lon]) => ({ lat, lon, width: 4.5 })) })),
+  ]
+}
 /** The line takes its colour from how fast you were, and swells a little. */
 function broad(points: Fix[], scale: number) {
   const speeds = evened(points)
@@ -383,8 +412,9 @@ function broad(points: Fix[], scale: number) {
 }
 const styles = StyleSheet.create({
   figure: { position: 'absolute', left: -40, right: -40, top: 0 }, digits: { fontFamily: FONT.sign, color: '#ffffff', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 }, post: { position: 'absolute', left: 0, top: 0, height: 80 }, foot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', transformOrigin: 'bottom' },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 }, post: { position: 'absolute', left: 0, top: 0, height: 90 }, foot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', transformOrigin: 'bottom' },
   onSnow: { right: 14, color: '#ffffff', opacity: 0.95, textShadowColor: 'rgba(13,27,58,0.9)', textShadowRadius: 4 }, back: { position: 'absolute', right: 14 },
   credit: { position: 'absolute', right: 24, fontSize: 10, opacity: 0.75 },
+  ghost: { position: 'absolute', left: 0, top: 0, width: 30, height: 30, borderRadius: 15, backgroundColor: '#0d1b3a', borderWidth: 2, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }, who: { fontFamily: FONT.sign, fontSize: 17, lineHeight: 20, color: '#ffffff' },
   skier: { position: 'absolute', left: 0, top: 0, width: 26, height: 26, borderRadius: 13, backgroundColor: SIGNAL, borderWidth: 5, borderColor: '#ffffff' },
 })

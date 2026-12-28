@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { openDb } from '../server/db.js'
-import { parse, Resorts } from '../server/resorts.js'
+import { keyOf, parse, Resorts } from '../server/resorts.js'
 import { liftsOf, pistesOf } from '../shared/match.js'
 import { simulate } from './sim.js'
 
@@ -40,4 +40,33 @@ test('fetches an area once, and backs off after a failure', async () => {
   expect(await bad.near({ lat: 46, lon: 7.7 })).toBeNull()
   expect(await bad.near({ lat: 46, lon: 7.7 })).toBeNull()
   expect(calls).toBe(1)
+})
+
+const busy = async () => { throw new Error('expected in this test') }
+test('comes with well-known mountains, and keeps what it fetched since', async () => {
+  const db = openDb(':memory:'), r = new Resorts(db, busy)
+  r.seed('server/resorts.json.gz')
+  const zermatt = await r.near({ lat: 45.99, lon: 7.73 })
+  expect(zermatt!.name).toContain('Zermatt'); expect(zermatt!.pistes.length).toBeGreaterThan(100)
+  db.prepare('UPDATE resorts SET data = ?, fetched_at = ? WHERE key = ?').run(JSON.stringify({ name: 'Newer', pistes: [], lifts: [] }), Date.now() + 1000, keyOf({ lat: 45.99, lon: 7.73 }))
+  r.seed('server/resorts.json.gz')
+  expect(r.stored({ lat: 45.99, lon: 7.73 })!.name).toBe('Newer')
+  r.seed('server/no-such-file.gz')
+})
+test('shows the neighbouring area while OpenStreetMap is busy', async () => {
+  const db = openDb(':memory:')
+  await new Resorts(db, async () => ({ elements })).near({ lat: 46, lon: 7.7 })
+  const r = new Resorts(db, busy)
+  expect((await r.near({ lat: 46.03, lon: 7.7 }))?.name).toBe('Zermatt')
+  expect(await r.near({ lat: 46.5, lon: 7.7 })).toBeNull()
+})
+test('fetches missing mountains ahead of time, one after another', async () => {
+  let calls = 0, open = 0, most = 0
+  const r = new Resorts(openDb(':memory:'), async () => { calls++; most = Math.max(most, ++open); await new Promise((ok) => setTimeout(ok, 2)); open--; return { elements } })
+  r.warm(1)
+  await new Promise((ok) => setTimeout(ok, 80))
+  r.rest()
+  const then = calls
+  await new Promise((ok) => setTimeout(ok, 30))
+  expect(then).toBeGreaterThan(2); expect(most).toBe(1); expect(calls - then).toBeLessThanOrEqual(1)
 })

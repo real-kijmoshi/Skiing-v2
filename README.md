@@ -7,10 +7,12 @@ The apps need the server below, which you host yourself.
   one finger to slide, two to turn, tilt and zoom. Everything else is in a panel you pull up over it. Tap a sign to fly to that piste
   and see how steep it is, when it has sun, which lift goes there and when you skied it. Friends stand where they are
 - **Look around anywhere**: 30 well-known mountains, or wherever you are standing
-- **Weather up there**: temperature, wind, new snow and the next hours
+- **Weather up there**: temperature, wind, new snow and the next hours. When it snows, rains or is foggy there, you see it on the mountain
 - **Every piste**: search them, or list the ones you haven't skied yet or that are in the sun
 - **A logbook of mountains**: in the phone apps each day opens on the terrain it happened on, in the light of that day, with your line in the colours of your speed: green for slow, red for fast
-- **Relive it**: slide along the day and the sun, your line and the metres follow. Open one run to see its real slope and where you were fastest
+- **Relive it**: slide along the day and the sun, your line and the metres follow. Open one run to see its real slope and where you were fastest, and fly down it again behind yourself
+- **Race**: on any run, race your own best one or a friend's down the same piste, and see how many seconds are between you
+- **A video to share**: a short flight over the mountain and down your biggest runs, or one of them, made on the phone and ready for any app
 - **Your day in short**: when you stop, the day is told in a few pages: how far down, how fast, the longest run, and how it compares with your own earlier days
 - **Made for gloves**: big figures while you ski, and you hold the button to stop, so a sleeve can't end your day
 - **Live map**: see where everyone is, how far away and in which direction, with the real pistes
@@ -21,7 +23,7 @@ The apps need the server below, which you host yourself.
 - **AI coaches**: Greta (technique), Max (pace and line) and Kai (freestyle) give a tip after each run and answer questions, by text or voice
 - **Lessons**: seven short drills read aloud step by step
 - **Music**: in the iPhone and Android apps, keep any music app playing and it turns down for messages. The web app plays your own audio files, or a beat that follows your speed
-- **Friends**: who is out now, the days you had together, and how you compare. Leaderboards are among people you've skied with
+- **Friends**: the mountain with everyone who is out now. Tap someone to fly to them. Below are the days you had together, and how you compare. Leaderboards are among people you've skied with
 - **No signal?** Your track is saved on the phone and uploads later
 
 ## Run it
@@ -49,6 +51,7 @@ Copy `.env.example` to `.env`.
 | `ANTHROPIC_API_KEY` | Turns on the AI coaches. Without it they give built-in tips. Calls are billed to your key; each user can send 60 an hour |
 | `COACH_MODEL` | Use a different Claude model |
 | `OVERPASS_URL` | Server for piste and lift data. Default: OpenStreetMap's public Overpass API, free and without a key |
+| `WARM` | `0` stops the server from slowly fetching the well-known mountains it doesn't have yet |
 | `TERRAIN_URL` | Server for elevation tiles. Default: the open Terrain Tiles on AWS, free and without a key |
 | `WEATHER_URL` | Server for the weather. Default: Open-Meteo, free without a key for non-commercial use |
 | `PORT` | Default 3000 |
@@ -57,7 +60,8 @@ Copy `.env.example` to `.env`.
 
 Pistes, lifts and resort names come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL).
 The server asks for an area of about 13 km around where people ski, rounded to a few kilometres, and keeps it for 30 days.
-It sends no names and no exact positions. OpenStreetMap doesn't know which lifts are open today.
+It sends no names and no exact positions. Most of the well-known mountains come with the app in `server/resorts.json.gz`, so they
+are there even when the public server is busy. That file is OpenStreetMap data under the ODbL too, and `npm run resorts` adds what is missing. OpenStreetMap doesn't know which lifts are open today.
 
 The shape of the mountains comes from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, with data from NASA, USGS,
 Copernicus and national surveys). The server asks for map tiles around a day's track, which are a few kilometres wide, and keeps them.
@@ -134,6 +138,8 @@ their account and data in the app.
 | `web/src/` | Web app |
 | `mobile/src/app/` | iPhone and Android screens |
 | `mobile/src/ui/Mountain.tsx` | The 3D mountain; `lib/relief.ts` draws it and `lib/camera.ts` finds where to stand |
+| `mobile/src/lib/film.ts` | The video of a day; `lib/movie.ts` turns it into a file |
+| `mobile/src/lib/race.ts` | Two runs down one piste, started together |
 | `mobile/src/lib/slopes.ts` | What a piste is like: length, steepness, sun and its lift |
 | `mobile/src/lib/` | Background tracking, live session, voice and radio |
 

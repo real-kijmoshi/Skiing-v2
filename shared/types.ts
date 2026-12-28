@@ -76,7 +76,7 @@ export interface Weather {
 /** One run of yours, or of someone in your ski day, and the pistes it followed. */
 export interface Visit {
   dayId: number; userId: number; username: string; n: number
-  startedAt: number; vertical: number; distance: number; maxSpeed: number
+  startedAt: number; endedAt: number; vertical: number; distance: number; maxSpeed: number
   pistes: string[]
 }
 /** A ski area as a place: what is there, and what you and your friends did there. */

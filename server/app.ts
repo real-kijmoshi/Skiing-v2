@@ -44,6 +44,7 @@ const ask = z.object({
     .refine((h) => !h.length || h[0]!.role === 'user', 'History must start with the skier').default([]),
 })
 const place = z.object({ lat: z.coerce.number().min(-75).max(75), lon: z.coerce.number().min(-180).max(180) })
+const span = z.object({ from: z.coerce.number().int().positive().optional(), to: z.coerce.number().int().positive().optional() })
 const metric = z.enum(['maxSpeed', 'distance', 'vertical', 'runs', 'bestAir'])
 const param = (v: unknown) => {
   const n = Number(v)
@@ -195,7 +196,10 @@ export function createApp(db: DB, opts: Options = {}) {
     const day = dayOf(req, res)
     const userId = param(req.params.userId)
     if (!store.member(day.id, userId)) throw new HttpError(404, 'Not in this ski day')
-    res.json({ trail: store.trail(day.id, userId), runs: store.runs(day.id, userId) })
+    // A whole day comes with some points left out. One run alone, between two times, has all of them.
+    const { from, to } = span.parse(req.query)
+    const some = from !== undefined && to !== undefined && to > from && to - from <= 3 * 3600_000
+    res.json({ trail: some ? store.stretch(day.id, userId, from, to) : store.trail(day.id, userId), runs: store.runs(day.id, userId) })
   })
   /** Pistes and lifts around the caller's own track. 204 until they have moved. */
   app.get('/api/days/:id/resort', async (req, res) => {

@@ -61,6 +61,7 @@ export default function Summary() {
         focus={page.leg} scene={skied ? `day${id}` : 'home'} top={inset.top + 60} bottom={bottom} creditAt={null} onSwipe={go} onFail={() => setBroken(true)} />
       <View pointerEvents="box-none" style={[styles.top, { top: inset.top + 4 }]}>
         <View pointerEvents="none" style={styles.fill}><T kind="strong" color={light.onSky} numberOfLines={1}>{day.name}</T><T kind="small" color={light.onSky}>{date(day.startedAt)}</T></View>
+        {skied && !!terrain && !broken && <Pressable accessibilityRole="button" accessibilityLabel="Make a video of the day" onPress={() => { tap(); router.push(`/film/${id}`) }} style={styles.icon}><Icon name={{ ios: 'film', android: 'movie' }} size={22} color={light.onSky} /></Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel="Share this day" onPress={() => { tap(); share() }} style={styles.icon}><Icon name={{ ios: 'square.and.arrow.up', android: 'share' }} size={22} color={light.onSky} /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => { tap(); close() }} style={styles.icon}><Icon name={{ ios: 'xmark', android: 'close' }} size={22} color={light.onSky} /></Pressable>
       </View>

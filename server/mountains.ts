@@ -44,7 +44,7 @@ export class Mountains {
           if (this.matched.size > 20_000) this.matched.clear()
           this.matched.set(key, pistes)
         }
-        out.push({ dayId: day.id, userId: m.id, username: m.username, n: r.n, startedAt: r.startedAt, vertical: r.vertical, distance: r.distance, maxSpeed: r.maxSpeed, pistes })
+        out.push({ dayId: day.id, userId: m.id, username: m.username, n: r.n, startedAt: r.startedAt, endedAt: r.endedAt, vertical: r.vertical, distance: r.distance, maxSpeed: r.maxSpeed, pistes })
       }
       // Others are waiting for this server too.
       await new Promise((r) => setImmediate(r))

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import type { User } from '@shared/types'
 import { account } from './account'
@@ -53,14 +54,18 @@ export async function signIn(server: string, creating: boolean, username: string
 }
 
 /** Loads when the screen gets focus and keeps showing the old data while it refreshes. */
-export function useGet<T>(path: string) {
+export function useGet<T>(path: string, /** Looks again this often while the screen is open, in ms. */ every = 0) {
   const [state, setState] = useState<{ path: string; data: T | null; error: string | null }>({ path, data: null, error: null })
   const load = useCallback(async () => {
     try { setState({ path, data: await get<T>(path), error: null }) } catch (e) {
       setState((s) => ({ path, data: s.path === path ? s.data : null, error: (e as Error).message }))
     }
   }, [path])
-  useFocusEffect(useCallback(() => { void load() }, [load]))
+  useFocusEffect(useCallback(() => {
+    void load()
+    const t = every ? setInterval(() => { if (AppState.currentState === 'active') void load() }, every) : undefined
+    return () => clearInterval(t)
+  }, [load, every]))
   const current = state.path === path
   return { data: current ? state.data : null, error: current ? state.error : null, reload: load }
 }

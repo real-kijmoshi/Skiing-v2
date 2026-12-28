@@ -4,21 +4,22 @@ import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import Animated, { FadeIn, FadeInUp, FadeOut, FadeOutUp } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Day, Difficulty, Fix, Resort, Run } from '@shared/types'
+import type { Day, Difficulty, Fix, Resort, Run, Visit } from '@shared/types'
 import { account } from '../../lib/account'
 import { get, post } from '../../lib/api'
 import { clock, date, hours, initials, km, kmh, metres, people, runs } from '../../lib/format'
 import { feel } from '../../lib/haptics'
 import { FROM_ZERMATT, matterhorn } from '../../lib/home'
 import { lightAt } from '../../lib/light'
-import { goNear, place as mountainOf } from '../../lib/place'
+import { goNear, place as mountainOf, useMountain } from '../../lib/place'
 import { PACES } from '../../lib/pace'
+import { leadText, race, rivals, type Race } from '../../lib/race'
 import { radio } from '../../lib/radio'
 import { recorder } from '../../lib/recorder'
 import { activityOf, myPlace, session, whereabouts } from '../../lib/session'
 import { settings } from '../../lib/settings'
 import { confirmStop, startTracking } from '../../lib/start'
-import { timeline, type Leg } from '../../lib/timeline'
+import { fallen, timeline, type Leg } from '../../lib/timeline'
 import { places, useResort, useTerrain, type Place } from '../../lib/track'
 import { Descent } from '../../ui/Descent'
 import { PISTE_COLORS, type MapHandle } from '../../ui/map-types'
@@ -55,15 +56,34 @@ function useDetail(day: Day | null, userId: number) {
 }
 const NO_LEGS: Leg[] = []
 
-/** Metres skied down before a moment, counting the run in progress. */
-function fallen(legs: Leg[], at: Fix) {
-  let sum = 0
-  for (const l of legs) {
-    if (!l.run || l.startedAt > at.t) continue
-    if (l.endedAt <= at.t) sum += l.run.vertical
-    else sum += Math.max(0, Math.min(l.run.vertical, (l.points.find((p) => p.alt !== null)?.alt ?? 0) - (at.alt ?? 0)))
-  }
-  return sum
+/** Someone to race on this run: who could be raced, and the one you picked, starting together with you. */
+function useRivals(dayId: number, person: number, leg: Leg | undefined, place: Place | undefined) {
+  const at = leg?.points[0]
+  const spot = useMemo(() => (at && place ? { lat: Math.round(at.lat * 50) / 50, lon: Math.round(at.lon * 50) / 50, name: null } : undefined), [leg?.id, !!place])
+  const { data } = useMountain(spot)
+  const list = useMemo(() => (leg?.run && place && data ? rivals(data.visits, place.all, person, { dayId, userId: person, n: leg.run.n, distance: leg.run.distance }) : []), [data?.visits, leg?.id, place, person, dayId])
+  const [who, pick] = useState<number | null>(null)
+  const [state, setState] = useState<{ who: number; of: Visit | null; race: Race | null; line: Fix[] } | null>(null)
+  useEffect(() => { pick(null) }, [leg?.id])
+  useEffect(() => {
+    const runs = list.find((l) => l[0]!.userId === who)
+    if (!runs || !leg?.run) { setState(null); return }
+    let stale = false
+    const load = (day: number, user: number, r: { startedAt: number; endedAt: number }) => get<{ trail: Fix[] }>(`/days/${day}/members/${user}?from=${r.startedAt}&to=${r.endedAt}`).then((d) => d.trail.filter((p) => p.t >= r.startedAt && p.t <= r.endedAt))
+    const find = async (run: Run) => {
+      const mine = await load(dayId, person, run)
+      for (const of of runs) {
+        const line = await load(of.dayId, of.userId, of), found = race(mine, line)
+        if (stale) return
+        if (found) return setState({ who: who!, of, race: found, line })
+      }
+      setState({ who: who!, of: null, race: null, line: [] })
+    }
+    find(leg.run).catch(() => { if (!stale) { pick(null); Alert.alert('Could not load that run', 'Try again when you have signal.') } })
+    return () => { stale = true }
+  }, [who])
+  const now = who !== null && state?.who === who ? state : null
+  return { list, who, pick, of: now?.of, race: now ? now.race : undefined, line: now?.line }
 }
 
 export default function DayScreen() {
@@ -103,13 +123,19 @@ export default function DayScreen() {
   const names = useMemo(() => places(legs, resort), [legs, resort])
   const tracking = rec.day?.dayId === id
   const one = legs.find((l) => l.id === focus)
+  const versus = useRivals(id, person?.id ?? me, one, one && names.get(one.id))
+  const nameOf = (v: Visit) => (v.userId === (person?.id ?? me) ? (v.userId === me ? 'your best' : 'their best') : v.userId === me ? 'you' : v.username)
+  const whom = versus.of && nameOf(versus.of)
   const last = legs.findLast((l) => l.kind === 'run')?.points.at(-1) ?? person?.last
   // Five minutes of sun at a time is as fine as the eye can see.
   const moment = Math.round((cursor?.t ?? one?.startedAt ?? (tracking ? now : day && last ? (day.startedAt + last.t) / 2 : undefined) ?? now) / 300_000) * 300_000
   const light = useMemo(() => lightAt(moment, last?.lat ?? 46, last?.lon ?? 7.7), [moment, last?.lat])
+  const ghost = useMemo(() => (versus.of && versus.race && versus.line ? { at: versus.race.at(cursor?.t ?? one!.startedAt), label: initials(versus.of.username), line: versus.line } : null), [versus.race, versus.line, cursor])
   const c = GLASS
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
   const show = (leg: string | null) => { setPlaying(false); setFocus(leg); setDetent(1) }
+  // Half open, so that the mountain it plays on is in sight.
+  const play = () => { if (!playing && detent === 2) setDetent(1); setPlaying(!playing) }
   const skiedLegs = legs.filter((l) => l.kind === 'run'), place_ = skiedLegs.findIndex((l) => l.id === focus)
   const hop = (by: 1 | -1) => { const next = skiedLegs[place_ + by]; if (next) { feel.drop(); setPlaying(false); setFocus(next.id) } }
 
@@ -159,11 +185,11 @@ export default function DayScreen() {
       }} />
       {flat ? <><SkiMap ref={map} members={day.members} meId={me} selected={person.id} talkers={talk.talkers} legs={legs} focus={focus} cursor={cursor} resort={resort} satellite scene={person.id} inset={{ top: inset.top + 50, bottom: cover }} onSelect={select} /><Shade width={width} height={inset.top + 130} /></>
         : <Mountain full width={width} height={height} terrain={skied ? terrain : matterhorn()} from={skied ? undefined : FROM_ZERMATT} light={light} figure="" legs={skied ? legs : NO_LEGS} places={names} resort={resort} members={day.endedAt || !skied ? undefined : day.members} meId={me} talkers={talk.talkers}
-          focus={focus} cursor={cursor} scene={!skied ? 'home' : person.id === me ? `day${id}` : `day${id}-${person.id}`} top={inset.top + 56} bottom={cover} onSelect={select} onFocus={show} onFail={() => setBroken(true)} />}
+          focus={focus} cursor={cursor} rival={ghost} scene={!skied ? 'home' : person.id === me ? `day${id}` : `day${id}-${person.id}`} top={inset.top + 56} bottom={cover} onSelect={select} onFocus={show} onFail={() => setBroken(true)} />}
       <Panel detent={detent} onDetent={setDetent} onCover={setCover} foot={buttons || inset.bottom} head={<>
           <View style={styles.title}>
             <Animated.View key={cursor ? 'at' : focus ?? 'day'} entering={FadeIn.duration(180)} exiting={FadeOut.duration(80)} style={[styles.grow, styles.row]}>
-              {cursor ? <Now at={cursor} leg={legs.find((l) => cursor.t >= l.startedAt && cursor.t <= l.endedAt)} names={names} /> : one?.run ? <>
+              {cursor ? <Now lead={versus.race && whom && cursor.t >= versus.race.from ? leadText(versus.race.lead(cursor.t), whom) : undefined} at={cursor} leg={legs.find((l) => cursor.t >= l.startedAt && cursor.t <= l.endedAt)} names={names} /> : one?.run ? <>
                 <Pressable disabled={!place} accessibilityRole="button" accessibilityLabel={place && `About ${place.name}`} onPress={() => { tap(); visit(place!.all[0]) }} style={({ pressed }) => pressed && styles.off}><Sign size={56} label={place?.sign ?? (place ? place.name[0]! : String(one.run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} /></Pressable>
                 <View style={styles.grow}><T kind="title"  numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{place?.name ?? `Run ${one.run.n}`}</T><T kind="small" numberOfLines={1}>Run {one.run.n}, {clock(one.startedAt)}</T></View>
               </> : <View style={styles.grow}><T kind="title" numberOfLines={day.name.length > 26 ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">{day.name}</T><T kind="small" numberOfLines={1}>{s.runs ? [person.id !== me && person.username, `${hours(s.skiTime).join(' ')} on skis`, day.members.length > 1 && people(day.members.length)].filter(Boolean).join(', ') : day.endedAt ? 'No runs that day' : 'No runs yet'}</T></View>}
@@ -183,13 +209,24 @@ export default function DayScreen() {
             <Descent legs={legs} places={names} focus={one ? focus : null} playing={playing} onCursor={setCursor} onFocus={(leg) => { setPlaying(false); setFocus(leg) }} onEnd={() => setPlaying(false)} />
             <Paces />
             <View style={styles.tools}>
-              <Tool icon={playing ? { ios: 'pause.fill', android: 'pause' } : { ios: 'play.fill', android: 'play_arrow' }} title={playing ? 'Pause' : 'Relive it'} label={playing ? 'Pause the replay' : one ? 'Replay this run on the mountain' : 'Replay the day on the mountain'} onPress={() => setPlaying(!playing)} />
+              <Tool icon={playing ? { ios: 'pause.fill', android: 'pause' } : { ios: 'play.fill', android: 'play_arrow' }} title={playing ? 'Pause' : 'Relive it'} label={playing ? 'Pause the replay' : one ? 'Replay this run on the mountain' : 'Replay the day on the mountain'} onPress={play} />
               {one ? <View style={styles.hops}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Run before" disabled={place_ < 1} onPress={() => hop(-1)} style={[styles.round, place_ < 1 && styles.off]}><Icon name={{ ios: 'chevron.left', android: 'chevron_left' }} size={22} /></Pressable>
                 <T kind="strong" style={styles.of}>{place_ + 1} of {skiedLegs.length}</T>
                 <Pressable accessibilityRole="button" accessibilityLabel="Next run" disabled={place_ >= skiedLegs.length - 1} onPress={() => hop(1)} style={[styles.round, place_ >= skiedLegs.length - 1 && styles.off]}><Icon name={{ ios: 'chevron.right', android: 'chevron_right' }} size={22} /></Pressable>
               </View> : person.id === me && !tracking && <Tool icon={{ ios: 'book.fill', android: 'auto_stories' }} title="Your day in short" label="Your day in short" onPress={() => router.push(`/summary/${id}`)} />}
             </View>
+            {one && versus.list.length > 0 && <View style={styles.race}>
+              <T kind="strong">Race</T>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rivals}>
+                {versus.list.map((runs) => { const v = runs[0]!, on = v.userId === versus.who, name = nameOf(v).replace(/^[yt]/, (x) => (v.userId === me || v.userId === person.id ? x.toUpperCase() : x)), at = on && versus.of ? versus.of : v; return (
+                  <Pressable key={v.userId} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Race ${name}`} onPress={() => { tap(); setPlaying(false); versus.pick(on ? null : v.userId) }} style={[styles.rival, on && styles.chosen]}><T kind="strong">{name}</T><T kind="note" dim>{date(at.startedAt)}</T></Pressable>
+                ) })}
+              </ScrollView>
+            </View>}
+            {versus.race === null && <T kind="small" dim>None of those runs share enough of the way for a race.</T>}
+            {versus.race && whom && <T kind="small" accessibilityLiveRegion="polite">{`${leadText(versus.race.lead(versus.race.to), whom)} at the end. Press Relive it to watch.`}</T>}
+            {person.id === me && skied && terrain && (one || !tracking) && <Button kind="tinted" icon={{ ios: 'film', android: 'movie' }} title={one ? 'Make a video of this run' : 'Make a video of the day'} onPress={() => { setPlaying(false); router.push(one ? `/film/${id}?leg=${one.id}` : `/film/${id}`) }} />}
           </View>}
           <Segments<Tab> options={[['runs', 'Pistes'], ['friends', day.members.length > 1 ? `Friends ${day.members.length - 1}` : 'Friends']]} value={tab} onChange={setTab} />
           {tab === 'friends' ? <Friends day={day} me={me} selected={person.id} talkers={talk.talkers} onSelect={(m) => { select(m); setDetent(1) }} /> : <>
@@ -222,10 +259,10 @@ function Paces() {
   return <View accessible accessibilityLabel="The line goes from green where you were slow to red where you were fast" style={styles.paces}><T kind="note" dim>slow</T>{PACES.map((p) => <View key={p} style={[styles.pace, { backgroundColor: p }]} />)}<T kind="note" dim>fast</T></View>
 }
 /** Where the replay is, in the place of the title. */
-function Now({ at, leg, names }: { at: Fix; leg?: Leg; names: Map<string, Place> }) {
+function Now({ at, leg, names, lead }: { /** How the race stands. */ lead?: string; at: Fix; leg?: Leg; names: Map<string, Place> }) {
   const run = leg?.kind === 'run'
   return <>
-    <View style={styles.grow}><T kind="title" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{leg ? names.get(leg.id)?.name ?? (run ? `Run ${leg.run!.n}` : leg.kind === 'lift' ? 'Lift' : 'Break') : 'Break'}</T><T kind="small" style={styles.tabular}>{clock(at.t)}, {metres(at.alt ?? 0)} metres high</T></View>
+    <View style={styles.grow}><T kind="title" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{leg ? names.get(leg.id)?.name ?? (run ? `Run ${leg.run!.n}` : leg.kind === 'lift' ? 'Lift' : 'Break') : 'Break'}</T><T kind="small" style={styles.tabular} numberOfLines={1}>{lead ?? `${clock(at.t)}, ${metres(at.alt ?? 0)} metres high`}</T></View>
     {run && <View style={styles.speed}><T kind="number" style={styles.tabular}>{kmh(at.speed ?? 0)}</T><T kind="note" dim>km/h</T></View>}
   </>
 }
@@ -290,6 +327,7 @@ function ResortCard({ resort, names, onOpen }: { resort: Resort; names: Map<stri
 const styles = StyleSheet.create({
   fill: { flex: 1 }, grow: { flex: 1 }, loading: { flex: 1, justifyContent: 'center' }, title: { flexDirection: 'row', alignItems: 'center', minHeight: 60 }, figures: { flexDirection: 'row', justifyContent: 'space-between' }, figure: { fontSize: 40, lineHeight: 42, fontVariant: ['tabular-nums'] }, paces: { flexDirection: 'row', alignItems: 'center', gap: 4 }, pace: { width: 16, height: 4, borderRadius: 2 }, row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   chart: { gap: 10 }, tools: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tool: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: GLASS.fill }, hops: { flexDirection: 'row', alignItems: 'center', marginRight: -10 }, of: { minWidth: 64, textAlign: 'center' }, off: { opacity: 0.35 }, speed: { alignItems: 'flex-end' }, tabular: { fontVariant: ['tabular-nums'] },
+  race: { flexDirection: 'row', alignItems: 'center', gap: 12 }, rivals: { gap: 8, paddingRight: EDGE }, rival: { minHeight: 48, justifyContent: 'center', borderRadius: 18, paddingHorizontal: 14, backgroundColor: GLASS.fill, borderWidth: 2, borderColor: 'transparent' }, chosen: { borderColor: '#ffffff' },
   sky: { alignItems: 'center' }, icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }, round: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   news: { position: 'absolute', left: 16, right: 16, alignItems: 'center' }, newsBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 13 }, newsText: { flexShrink: 1 },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: EDGE, paddingTop: 32 }, control: { flex: 1 },

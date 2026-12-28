@@ -20,7 +20,7 @@ export function Timeline({ legs, places, focus, onFocus }: { focus: string | nul
         if (!run) return (
           <View key={l.id} accessible style={styles.between}>
             <View style={[styles.cable, { backgroundColor: c.line }]} />
-            <T kind="small" dim numberOfLines={1} style={styles.main}>{place?.name ?? (l.kind === 'lift' ? 'Lift' : 'Break')}, {took}</T>
+            <T kind="small" dim numberOfLines={2} style={styles.main}>{place?.name ?? (l.kind === 'lift' ? 'Lift' : 'Break')}, {took}</T>
             {l.gain > 0 && <T kind="small" dim>{metres(l.gain)} m up</T>}
           </View>
         )
@@ -30,7 +30,7 @@ export function Timeline({ legs, places, focus, onFocus }: { focus: string | nul
             accessibilityLabel={[title, place?.difficulty && `${place.difficulty} piste`, `Run ${run.n}`, clock(l.startedAt), took, `${metres(run.vertical)} metres down, ${kmh(run.maxSpeed)} km/h top speed`].filter(Boolean).join(', ')}
             onPress={() => { tap(); onFocus(l.id) }} accessibilityState={{ selected: l.id === focus }} style={({ pressed }) => [styles.run, pressed && styles.pressed]}>
             <Sign size={46} label={place?.sign ?? (place ? place.name[0]! : String(run.n))} color={PISTE_COLORS[place?.difficulty ?? 'unknown']} />
-            <View style={styles.main}><T kind="heading" color={l.id === focus ? c.accent : undefined} numberOfLines={1}>{title}</T><T kind="note" dim numberOfLines={1}>{clock(l.startedAt)}, {km(run.distance)} km in {took}</T></View>
+            <View style={styles.main}><T kind="heading" color={l.id === focus ? c.accent : undefined} numberOfLines={2}>{title}</T><T kind="note" dim numberOfLines={1}>{clock(l.startedAt)}, {km(run.distance)} km in {took}</T></View>
             <View style={styles.right}><T kind="heading">{metres(run.vertical)}</T><T kind="note" dim>{kmh(run.maxSpeed)} km/h</T></View>
           </Pressable>
         )

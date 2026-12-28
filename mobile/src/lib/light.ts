@@ -1,4 +1,5 @@
 import { sunAt } from '@shared/sun'
+import type { Weather } from '@shared/types'
 
 /** The colours of one moment on the mountain. */
 export interface Light {
@@ -20,7 +21,7 @@ const KEYS: [elevation: number, Key][] = [
 ]
 const NIGHT: Key = { sky: ['#0a1030', '#2f3f7c'], warm: '#5a6db0', shade: '#2c3a70', haze: '#2b3a72', rock: '#2a2c48', wood: '#141c3a', glow: '#8fa4e8', contour: '#0a1030', page: '#0f1838' }
 
-const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => {
+export const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => {
   const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16)
   return Math.round(x + (y - x) * k).toString(16).padStart(2, '0')
 }).join('')
@@ -38,4 +39,25 @@ export function lightAt(t: number, lat: number, lon: number): Light {
     sun: [sun[0], Math.max(4, e)], sky: [mix(a.sky[0], b.sky[0], k), mix(a.sky[1], b.sky[1], k)],
     warm: m('warm'), shade: m('shade'), haze: m('haze'), rock: m('rock'), wood: m('wood'), glow: m('glow'), contour: m('contour'), page: m('page'), ink: '#0d1b3a', onSky: '#ffffff', dark: false,
   }
+}
+
+/** What is in the air, each from 0 to 1. `drift` is how hard the wind blows it sideways. */
+export interface Air { cloud: number; fog: number; snow: number; rain: number; drift: number }
+/** WMO weather codes as something you can see. */
+export function airOf(w: Pick<Weather, 'code' | 'wind'> | null | undefined): Air | null {
+  if (!w || w.code < 2) return null
+  const { code } = w, drift = Math.min(1, w.wind / 18)
+  if (code === 2) return { cloud: 0.3, fog: 0, snow: 0, rain: 0, drift }
+  if (code === 3) return { cloud: 0.75, fog: 0.2, snow: 0, rain: 0, drift }
+  if (code < 50) return { cloud: 0.7, fog: 1, snow: 0, rain: 0, drift }
+  const snow = code === 85 ? 0.55 : code === 86 ? 1 : code >= 71 && code <= 77 ? [0.35, 0.35, 0.65, 0.65, 1, 1, 0.35][code - 71]! : 0
+  if (snow) return { cloud: 0.65 + snow * 0.3, fog: 0.25 + snow * 0.35, snow, rain: 0, drift }
+  const rain = [51, 56, 61, 66, 80].includes(code) ? 0.4 : code >= 95 || [55, 57, 65, 67, 82].includes(code) ? 1 : 0.7
+  return { cloud: 0.95, fog: 0.35, snow: 0, rain, drift }
+}
+/** The same light under clouds: less sun, softer shadows, a paler sky. */
+export function under(l: Light, air: Air | null): Light {
+  if (!air) return l
+  const k = air.cloud * 0.8, grey = l.dark ? '#232c4c' : '#aebbcd', pale = l.dark ? '#36436f' : '#dde4ee'
+  return { ...l, sky: [mix(l.sky[0], l.dark ? '#141b38' : '#7f93b0', k), mix(l.sky[1], pale, k)], warm: mix(l.warm, l.dark ? '#46568c' : '#6f7078', k), shade: mix(l.shade, l.dark ? '#36457c' : grey, k), haze: mix(l.haze, pale, Math.max(k, air.fog * 0.8)), glow: mix(l.glow, pale, k) }
 }

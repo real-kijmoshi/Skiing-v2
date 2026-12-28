@@ -165,6 +165,10 @@ describe('ski days', () => {
     const detail = (await jan.get(`/api/days/${day.id}/members/1`)).body
     expect(detail.runs).toHaveLength(1)
     expect(detail.trail).toHaveLength(fixes.length)
+    const some = async (q: string) => (await jan.get(`/api/days/${day.id}/members/1?${q}`)).body.trail
+    expect(await some(`from=${fixes[2]!.t}&to=${fixes[5]!.t}`)).toHaveLength(4)
+    expect(await some(`from=${fixes[5]!.t}&to=${fixes[2]!.t}`)).toHaveLength(fixes.length)
+    expect((await jan.get(`/api/days/${day.id}/members/1?from=x&to=1`)).status).toBe(400)
   })
 
   it('closes the open run at the end, then still takes late fixes but not newer ones', async () => {

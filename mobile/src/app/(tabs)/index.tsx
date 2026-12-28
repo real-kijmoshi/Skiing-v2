@@ -9,7 +9,7 @@ import { account } from '../../lib/account'
 import { useGet } from '../../lib/api'
 import { ago, date, initials, metres, people, runs } from '../../lib/format'
 import { FROM_ZERMATT, matterhorn } from '../../lib/home'
-import { lightAt } from '../../lib/light'
+import { airOf, lightAt, under } from '../../lib/light'
 import { clockIn, isNear, isNight, letterOf, offsetOf, place, sceneOf, skyOf, slopeAt, sunnyOf, turnOf, useGround, useMountain, useNow, useSlopes, useSpot } from '../../lib/place'
 import { recorder } from '../../lib/recorder'
 import { onSign } from '../../lib/track'
@@ -38,7 +38,7 @@ export default function MountainTab() {
   const ground = useGround(spot)
   const { slope: open } = place.useValue()
   const { slopes, visits } = useSlopes(data)
-  const friends = useGet<Friend[]>('/friends').data ?? NOBODY
+  const friends = useGet<Friend[]>('/friends', 15_000).data ?? NOBODY
   const days = useGet<DaySummary[]>('/days').data ?? NO_DAYS
   const { day: rec, fix } = recorder.useValue()
   const [broken, setBroken] = useState(false)
@@ -49,7 +49,8 @@ export default function MountainTab() {
 
   // Wherever a piste is picked, the mountain comes back into view above its sheet.
   useEffect(() => { if (open) setDetent(0) }, [open])
-  const light = useMemo(() => lightAt(step, spot?.lat ?? 46, spot?.lon ?? 7.7), [step, spot])
+  const air = useMemo(() => airOf(data?.weather), [data?.weather?.code, data?.weather?.wind])
+  const light = useMemo(() => under(lightAt(step, spot?.lat ?? 46, spot?.lon ?? 7.7), air), [step, spot, air])
   const chosen = useMemo(() => slopes.find((s) => open && sameName(s.name, open)), [slopes, open])
   const around = useMemo(() => {
     const some = chosen ? [chosen] : slopes.filter((s) => { const m = middle(s); return Math.hypot(m.lat - spot!.lat, (m.lon - spot!.lon) * 0.7) < 0.045 })
@@ -90,7 +91,7 @@ export default function MountainTab() {
     <View style={[styles.fill, { backgroundColor: light.haze }]}>
       {focused && <StatusBar style="light" />}
       {flat ? <><SkiMap ref={map} members={members} meId={me} selected={0} talkers={[]} legs={[]} focus={null} cursor={null} resort={data?.resort ?? null} satellite scene={sceneOf(spot)} inset={{ top: inset.top + 70, bottom: cover }} around={around} onSelect={() => {}} /><Shade width={width} height={inset.top + 130} /></>
-        : <Mountain full width={width} height={height} terrain={spot ? ground : matterhorn()} from={spot ? undefined : FROM_ZERMATT} light={light} figure="" scene={spot ? sceneOf(spot) : 'home'} resort={data?.resort} members={members} meId={me}
+        : <Mountain full width={width} height={height} terrain={spot ? ground : matterhorn()} from={spot ? undefined : FROM_ZERMATT} light={light} figure="" air={focused ? air : null} scene={spot ? sceneOf(spot) : 'home'} resort={data?.resort} members={members} meId={me}
           around={around ?? (spot && failed ? [{ ...spot, alt: null }] : undefined)} chosen={chosen?.lines} marks={marks} top={inset.top + 76} bottom={cover} onFocus={show} onSelect={(id) => { const f = out.find((o) => o.id === id); router.push(f ? `/day/${f.live!.dayId}` : '/ride') }}
           onTap={(near) => {
             let best = 26, hit: string | null = null
@@ -99,7 +100,7 @@ export default function MountainTab() {
           }} onFail={() => setBroken(true)} />}
       <View pointerEvents="box-none" style={[styles.top, { paddingTop: inset.top + 6 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${spot?.name ?? data?.resort?.name ?? 'Mountain'}, choose another mountain`} onPress={() => { tap(); router.push('/places') }} style={({ pressed }) => [styles.fill, pressed && styles.pressed]}>
-          <View style={styles.name}><T kind="title" color="#ffffff" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.shrink}>{spot?.name ?? data?.resort?.name ?? (spot ? 'Your mountain' : 'Piste')}</T><Icon name={{ ios: 'chevron.down', android: 'keyboard_arrow_down' }} size={18} color="#ffffff" /></View>
+          <View style={styles.name}><T kind="title" color="#ffffff" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.shrink}>{spot?.name ?? data?.resort?.name ?? (spot ? 'Your mountain' : 'Piste')}</T><Icon name={{ ios: 'chevron.down', android: 'keyboard_arrow_down' }} size={18} color="#ffffff" /></View>
           {spot && <T kind="small" color="#ffffff" numberOfLines={1}>{[clockIn(now, offset), !weather && turn && `${turn.day ? 'sunset' : 'sunrise'} ${clockIn(turn.at, offset)}`, weather && `${Math.round(weather.temp)}° ${skyOf(weather.code)[0].toLowerCase()}`, weather && weather.fresh > 0 && `${weather.fresh} cm new`].filter(Boolean).join(', ')}</T>}
         </Pressable>
         <FloatingButton icon={{ ios: 'magnifyingglass', android: 'search' }} label="Search pistes and lifts" onPress={() => router.push('/pistes')} />

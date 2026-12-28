@@ -62,6 +62,26 @@ export function sees(v: View, t: Terrain, lat: number, lon: number) {
   return true
 }
 
+/** Behind and above a skier at a moment of their run, looking down the way they are going. `points` need times. */
+export function chase(points: (Point & { t: number })[], t: number, land: Terrain, distance: number, pitch = 64): View {
+  const at = (q: number) => { let i = points.findIndex((p) => p.t >= q); if (i < 0) i = points.length - 1; const b = points[i]!, a = points[Math.max(0, i - 1)]!, k = b.t > a.t ? Math.max(0, Math.min(1, (q - a.t) / (b.t - a.t))) : 0; return { lat: a.lat + (b.lat - a.lat) * k, lon: a.lon + (b.lon - a.lon) * k } }
+  // The way ahead, evened out over most of a minute, so that turns don't shake the picture.
+  const here = at(t), across = Math.cos(rad(here.lat)), end = points.at(-1)!.t, begin = points[0]!.t
+  let e = 0, n = 0, lat = 0, lon = 0
+  for (const s of [-24, -16, -8, 0, 8, 16, 24, 32]) { const mid = Math.max(begin, Math.min(end - 12_000, t + s * 1000)), a = at(mid - 10_000), b = at(mid + 22_000); e += (b.lon - a.lon) * across; n += b.lat - a.lat }
+  for (const s of [-6, -3, 0, 3, 6]) { const p = at(t + s * 1000); lat += p.lat / 5; lon += p.lon / 5 }
+  const heading = Math.abs(e) + Math.abs(n) < 1e-7 ? 0 : (Math.atan2(e, n) * 180 / Math.PI + 360) % 360
+  // Where a ridge stands in between, it looks down over it.
+  let v = lift({ lat, lon, heading, pitch, distance, ground: heightAt(land, lat, lon), drop: 0 }, land)
+  while (v.pitch > 30 && !sees(v, land, here.lat, here.lon)) v = { ...v, pitch: v.pitch - 4 }
+  return v
+}
+/** Somewhere between two cameras. */
+export function blend(a: View, b: View, k: number): View {
+  const f = (p: number, q: number) => p + (q - p) * k, by = ((b.heading - a.heading + 540) % 360) - 180
+  return { lat: f(a.lat, b.lat), lon: f(a.lon, b.lon), heading: a.heading + by * k, pitch: f(a.pitch, b.pitch), distance: a.distance * (b.distance / a.distance) ** k, ground: f(a.ground, b.ground), drop: f(a.drop, b.drop) }
+}
+
 /** How much of the lower corners of the screen lies past the edge of the map, as a share of its size. */
 export function beyond(v: View, t: Terrain, width: number, height: number) {
   const p = rad(v.pitch), h = rad(v.heading), k = (1 - (2 * v.drop) / height) * HALF

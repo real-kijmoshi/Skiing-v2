@@ -8,7 +8,7 @@ import type { Fix } from '@shared/types'
 import { kmh, metres } from '../lib/format'
 import { feel } from '../lib/haptics'
 import { paceOf } from '../lib/pace'
-import { calm, type Leg } from '../lib/timeline'
+import { between, calm, type Leg } from '../lib/timeline'
 import type { Place } from '../lib/track'
 import { PISTE_COLORS, SIGNAL } from './map-types'
 import { useC } from './parts'
@@ -32,12 +32,12 @@ function timeAt(p: Part, k: number) {
   const i = Math.max(1, p.far.findIndex((f) => f >= k)), f0 = p.far[i - 1]!, f1 = p.far[i]!
   return p.pts[i - 1]!.t + (f1 > f0 ? Math.min(1, (k - f0) / (f1 - f0)) : 0) * (p.pts[i]!.t - p.pts[i - 1]!.t)
 }
-/** A moment between two recorded points, so a replay moves instead of jumping. */
-function between(pts: Fix[], t: number): Fix {
-  let a = 0, b = pts.length - 1
-  while (b - a > 1) { const m = (a + b) >> 1; if (pts[m]!.t <= t) a = m; else b = m }
-  const p = pts[a]!, q = pts[b]!, k = q.t > p.t ? Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t))) : 0, f = (x: number, y: number) => x + (y - x) * k
-  return { ...p, t: f(p.t, q.t), lat: f(p.lat, q.lat), lon: f(p.lon, q.lon), alt: f(p.alt!, q.alt!), speed: f(p.speed ?? 0, q.speed ?? 0) }
+/** The place along the chart at a time. */
+function placeAt(p: Part, t: number) {
+  const a = p.pts[0]!.t, b = p.pts.at(-1)!.t
+  if (!p.far) return (t - a) / Math.max(1, b - a)
+  const i = Math.max(1, p.pts.findIndex((q) => q.t >= t)), q = p.pts[i - 1]!, r = p.pts[i] ?? q
+  return p.far[i - 1]! + ((p.far[i] ?? 1) - p.far[i - 1]!) * (r.t > q.t ? Math.max(0, Math.min(1, (t - q.t) / (r.t - q.t))) : 0)
 }
 
 /**
@@ -99,10 +99,11 @@ export function Descent({ legs, places, focus, playing, onCursor, onFocus, onEnd
   useEffect(() => { place.current = 0; let_go() }, [focus])
   useEffect(() => {
     if (!playing || !d) return
-    // A day takes half a minute at most, a run eight seconds.
-    const ms = focus ? 8000 : Math.min(30_000, 6000 + d.parts.length * 900)
-    const from = place.current > LEFT && place.current < right - 2 ? place.current : LEFT
-    const began = Date.now() - ((from - LEFT) / (right - LEFT)) * ms
+    // A day takes half a minute at most. One run goes by about sixteen times as fast as it was, so slow stays slow and fast stays fast.
+    const one = focus ? d.parts[0]! : null, t0 = one?.pts[0]!.t ?? 0, long = (one?.pts.at(-1)!.t ?? 0) - t0
+    const ms = one ? Math.max(9000, Math.min(24_000, long / 16)) : Math.min(30_000, 6000 + d.parts.length * 900)
+    const from = place.current > LEFT && place.current < right - 2 ? place.current : LEFT, far = (from - LEFT) / (right - LEFT)
+    const began = Date.now() - (one ? (timeAt(one, far) - t0) / Math.max(1, long) : far) * ms
     let id = 0, drawn = 0
     const tick = () => {
       const k = (Date.now() - began) / ms
@@ -110,7 +111,7 @@ export function Descent({ legs, places, focus, playing, onCursor, onFocus, onEnd
       if (k < 1 && Date.now() - drawn < 30) { id = requestAnimationFrame(tick); return }
       drawn = Date.now()
       if (k >= 1) { place.current = 0; let_go(); feel.land(); onEnd(); return }
-      seek(LEFT + k * (right - LEFT))
+      seek(LEFT + (one ? placeAt(one, t0 + k * long) : k) * (right - LEFT))
       id = requestAnimationFrame(tick)
     }
     tick()

@@ -61,6 +61,8 @@ export function Panel({ head, above, foot = 0, detent, onDetent, onCover, childr
   const place = useAnimatedStyle(() => ({ opacity: shown.value ? 1 : 0, transform: [{ translateY: full - shown.value }] }))
   // What rides on top leaves before it reaches the status bar.
   const ride = useAnimatedStyle(() => ({ opacity: interpolate(shown.value, [mid, mid + (full - mid) * 0.5], [1, 0], 'clamp') }))
+  // Closed, only the head shows. The rest comes up with your finger instead of peeking out from under the tab bar.
+  const rest = useAnimatedStyle(() => ({ opacity: interpolate(shown.value, [low + 6, low + Math.min(90, (mid - low) * 0.7)], [0, 1], 'clamp') }), [low, mid])
   return (
     <Lit value={GLASS}>
       <Animated.View pointerEvents="box-none" style={[styles.place, { height: full }, place]}>
@@ -75,10 +77,10 @@ export function Panel({ head, above, foot = 0, detent, onDetent, onCover, childr
             </View>
           </GestureDetector>
           {children && <GestureDetector gesture={byBody}>
-            <View style={styles.fill} accessibilityElementsHidden={detent === 0} importantForAccessibility={detent === 0 ? 'no-hide-descendants' : 'auto'}>
+            <Animated.View style={[styles.fill, rest]} accessibilityElementsHidden={detent === 0} importantForAccessibility={detent === 0 ? 'no-hide-descendants' : 'auto'}>
               <ScrollView scrollEnabled={detent === 2} bounces={false} overScrollMode="never" scrollEventThrottle={32} onScroll={(e) => setTop(e.nativeEvent.contentOffset.y < 2)} showsVerticalScrollIndicator={detent === 2} contentInsetAdjustmentBehavior="never"
                 keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.body, { paddingBottom: foot + 28 }]}>{children}</ScrollView>
-            </View>
+            </Animated.View>
           </GestureDetector>}
         </View>
       </Animated.View>

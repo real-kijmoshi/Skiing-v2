@@ -51,6 +51,24 @@ export function timeline(trail: Fix[], runs: Run[]): Leg[] {
   return legs
 }
 
+/** Metres skied down before a moment, counting the run in progress. */
+export function fallen(legs: Leg[], at: Fix) {
+  let sum = 0
+  for (const l of legs) {
+    if (!l.run || l.startedAt > at.t) continue
+    if (l.endedAt <= at.t) sum += l.run.vertical
+    else sum += Math.max(0, Math.min(l.run.vertical, (l.points.find((p) => p.alt !== null)?.alt ?? 0) - (at.alt ?? 0)))
+  }
+  return sum
+}
+/** A moment between two recorded points, so a replay moves instead of jumping. */
+export function between(pts: Fix[], t: number): Fix {
+  let a = 0, b = pts.length - 1
+  while (b - a > 1) { const m = (a + b) >> 1; if (pts[m]!.t <= t) a = m; else b = m }
+  const p = pts[a]!, q = pts[b]!, k = q.t > p.t ? Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t))) : 0, f = (x: number, y: number) => x + (y - x) * k
+  return { ...p, t: f(p.t, q.t), lat: f(p.lat, q.lat), lon: f(p.lon, q.lon), alt: p.alt === null || q.alt === null ? p.alt ?? q.alt : f(p.alt, q.alt), speed: f(p.speed ?? 0, q.speed ?? 0) }
+}
+
 /** Altitude without the blips of a second or two, for drawing. */
 export function calm(points: Fix[]): Fix[] {
   const known = points.filter((p) => p.alt !== null)
