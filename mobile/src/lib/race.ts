@@ -47,7 +47,8 @@ export function race(mine: Fix[], theirs: Fix[]): Race | null {
   if (!a || !b || b.t - a.t < 15_000 || b.other - a.other < 15_000 || both.length < passed.filter((p) => p.t >= a.t && p.t <= b.t).length * 0.6) return null
   let long = 0
   for (let i = 1; i < mine.length; i++) if (mine[i]!.t > a.t && mine[i]!.t <= b.t) long += distance(mine[i - 1]!, mine[i]!)
-  if (long < 200) return null
+  // A race over the first bend only would be over before it began.
+  if (long < Math.max(200, Math.min(length(mine), length(theirs)) * 0.5)) return null
   return {
     from: a.t, to: b.t,
     at: (t) => between(theirs, Math.max(theirs[0]!.t, Math.min(theirs.at(-1)!.t, a.other + t - a.t))),
@@ -58,6 +59,7 @@ export function race(mine: Fix[], theirs: Fix[]): Race | null {
     },
   }
 }
+const length = (pts: Fix[]) => { let d = 0; for (let i = 1; i < pts.length; i++) d += distance(pts[i - 1]!, pts[i]!); return d }
 function nearest(p: Fix, a: Fix, b: Fix) {
   const s = Math.cos((p.lat * Math.PI) / 180), x = (b.lon - a.lon) * s, y = b.lat - a.lat, u = (p.lon - a.lon) * s, v = p.lat - a.lat, l = x * x + y * y
   const raw = l ? (u * x + v * y) / l : 0, k = Math.max(0, Math.min(1, raw))

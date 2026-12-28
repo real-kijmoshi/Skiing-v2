@@ -27,6 +27,9 @@ test('no race on different pistes, or on hardly any way', () => {
   expect(race(down(10), down(10, 2e12, 7.71))).toBeNull()
   expect(race(down(10), down(10, 2e12, 7.7, 150))).toBeNull()
   expect(race([], down(10))).toBeNull()
+  // Together at first, then each on another side of the mountain.
+  const fork = (bearing: number, t: number) => simulate({ t, lat: 46.02, lon: 7.7, alt: 2500 }, [{ drop: 80, length: 400, speed: 10, bearing: 180 }, { drop: 300, length: 1500, speed: 10, bearing }])
+  expect(race(fork(180, 1e12), fork(90, 2e12))).toBeNull()
 })
 test('says how it stands in words', () => {
   expect(leadText(2.44, 'Alex')).toBe('2.4 s ahead of Alex')

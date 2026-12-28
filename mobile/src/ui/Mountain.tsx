@@ -343,7 +343,7 @@ export function Mountain(props: Props) {
           <GLView style={StyleSheet.absoluteFill} msaaSamples={4} onContextCreate={(g) => { gl.current = g; setReady(true) }} />
         </View>
       </GestureDetector>
-      {air && <Snowfall air={air} width={width} height={height} />}
+      {air && <Snowfall air={air} width={width} height={Math.round(height - (full ? bottom : 0))} />}
       {full && <Shade width={width} height={top + 60} />}
       {!bare && !full && <View pointerEvents="none" style={[styles.fade, { height: bottom + 90 }]}><Drift light={light} width={width} height={bottom + 90} /></View>}
       {signs.map((s, i) => (

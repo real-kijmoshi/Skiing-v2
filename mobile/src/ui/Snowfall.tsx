@@ -8,12 +8,12 @@ const rnd = (i: number, n: number) => { const x = Math.sin(i * 91.7 + n * 47.3) 
 /** Far flakes are small and slow, near ones big and fast. */
 const LAYERS = [{ n: 70, size: 1.1, fall: 15_000, o: 0.7 }, { n: 42, size: 1.9, fall: 9500, o: 0.8 }, { n: 16, size: 3.2, fall: 6000, o: 0.75 }]
 
-/** Snow or rain in front of the mountain. Each layer is one drawing that slides by, so it costs next to nothing. */
+/** Snow or rain in front of the mountain. Each layer is one drawing that slides by, so it costs next to nothing. It ends above the panel, whose glass would otherwise have to be worked out anew all the time. */
 export const Snowfall = memo(function Snowfall({ air, width, height }: { air: Air; width: number; height: number }) {
   const still = useReducedMotion(), much = Math.max(air.snow, air.rain)
   if (!much || still) return null
   return (
-    <Animated.View entering={FadeIn.duration(900)} exiting={FadeOut.duration(400)} pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, styles.box]}>
+    <Animated.View entering={FadeIn.duration(900)} exiting={FadeOut.duration(400)} pointerEvents="none" accessible={false} style={[styles.box, { width, height }]}>
       {LAYERS.map((l, i) => <Layer key={i} seed={i} many={Math.round(l.n * (0.35 + 0.65 * much))} size={l.size} fall={air.rain ? l.fall / 9 : l.fall / (0.8 + air.drift * 0.6)} opacity={air.rain ? l.o * 0.45 : l.o} drift={air.drift} rain={air.rain > 0} width={width} height={height} />)}
     </Animated.View>
   )
@@ -37,4 +37,4 @@ function Layer({ seed, many, size, fall, opacity, drift, rain, width, height }: 
     </Animated.View>
   )
 }
-const styles = StyleSheet.create({ box: { overflow: 'hidden' }, layer: { position: 'absolute', left: 0, top: 0 } })
+const styles = StyleSheet.create({ box: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' }, layer: { position: 'absolute', left: 0, top: 0 } })

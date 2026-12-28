@@ -60,7 +60,7 @@ Copy `.env.example` to `.env`.
 
 Pistes, lifts and resort names come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL).
 The server asks for an area of about 13 km around where people ski, rounded to a few kilometres, and keeps it for 30 days.
-It sends no names and no exact positions. Most of the well-known mountains come with the app in `server/resorts.json.gz`, so they
+It sends no names and no exact positions. The well-known mountains come with the app in `server/resorts.json.gz`, so they
 are there even when the public server is busy. That file is OpenStreetMap data under the ODbL too, and `npm run resorts` adds what is missing. OpenStreetMap doesn't know which lifts are open today.
 
 The shape of the mountains comes from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, with data from NASA, USGS,

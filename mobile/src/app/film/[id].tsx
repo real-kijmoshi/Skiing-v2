@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { DaySummary } from '@shared/types'
 import { useGet } from '../../lib/api'
 import { compose } from '../../lib/camera'
-import { Film, type Story } from '../../lib/film'
+import { Film, widthOf, type Story } from '../../lib/film'
 import { clock, date } from '../../lib/format'
 import { feel } from '../../lib/haptics'
 import { lightAt } from '../../lib/light'
@@ -37,13 +37,14 @@ export default function FilmScreen() {
   // As tall as a story on any network, in the space above the button.
   const foot = inset.bottom + 96, height = Math.min(tall - inset.top - 52 - foot, ((wide - EDGE * 2) * 16) / 9), width = Math.round((height * 9) / 16)
 
-  useEffect(() => { void Asset.fromModule(require('../../../assets/letters.png')).downloadAsync().then(async (a) => { if (Platform.OS !== 'web') return setLetters(a); const i = new Image(); i.src = a.uri; await i.decode(); setLetters(i) }).catch(() => setFailed(true)) }, [])
+  useEffect(() => { void Asset.fromModule(require('../../../assets/letters.png')).downloadAsync().then(async (a) => { if (Platform.OS !== 'web') return setLetters(a); const i = new Image(); i.crossOrigin = 'anonymous'; i.src = a.uri; await i.decode(); setLetters(i) }).catch(() => setFailed(true)) }, [])
   const story = useMemo<Story | null>(() => {
     if (!day || !all) return null
     const legs = all.filter((l) => l.kind === 'run' && (!leg || l.id === leg)), one = leg ? legs[0] : undefined, names = places(all, resort)
     if (!legs.length) return null
-    const mountain = day.location ?? resort?.name
-    return { title: one ? names.get(one.id)?.name ?? `Run ${one.run!.n}` : day.name, under: [mountain, one ? `${date(day.startedAt)}, ${clock(one.startedAt)}` : date(day.startedAt)].filter(Boolean).join(', '), legs, total: one ? one.run!.vertical : day.mine.vertical, names: new Map([...names].map(([k, p]) => [k, p.name])), credit: resort?.pistes.length ? '© OpenStreetMap contributors' : null }
+    // The letters of the video are the European ones.
+    const known = (s: string | null | undefined) => (s && widthOf(s, 1) > 0 ? s : null), mountain = known(day.location) ?? known(resort?.name)
+    return { title: one ? names.get(one.id)?.name ?? `Run ${one.run!.n}` : known(day.name) ?? 'Ski day', under: [mountain, one ? `${date(day.startedAt)}, ${clock(one.startedAt)}` : date(day.startedAt)].filter(Boolean).join(', '), legs, total: one ? one.run!.vertical : day.mine.vertical, names: new Map([...names].map(([k, p]) => [k, p.name])), credit: resort?.pistes.length ? '© OpenStreetMap contributors' : null }
   }, [day, all, resort, leg])
   useEffect(() => {
     if (!gl || !letters || !terrain || !story) return
